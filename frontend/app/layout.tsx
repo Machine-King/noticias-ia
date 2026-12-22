@@ -91,9 +91,14 @@ export default function RootLayout({
               Construido con Next.js, Supabase y modelos open-source. Datos
               actualizados automáticamente.
             </span>
-            <a href="/suscribirse" className="hover:text-fg">
-              Newsletter semanal →
-            </a>
+            <nav className="flex gap-5">
+              <a href="/privacidad" className="hover:text-fg">
+                Privacidad
+              </a>
+              <a href="/suscribirse" className="hover:text-fg">
+                Newsletter semanal →
+              </a>
+            </nav>
           </div>
         </footer>
 

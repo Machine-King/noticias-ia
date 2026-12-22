@@ -8,14 +8,13 @@
  *
  * Variables de entorno necesarias:
  * - SUPABASE_SERVICE_KEY (server-side, no expuesta al cliente)
- * - RESEND_API_KEY
- * - DIGEST_FROM_EMAIL (ej: "Noticias IA <hola@tudominio.com>")
+ * - BUTTONDOWN_API_KEY (tiene los suscriptores y envía el correo)
  * - CRON_SECRET (obligatorio)
  */
 
 import { createClient } from "@supabase/supabase-js";
-import { Resend } from "resend";
 
+import { buttondown } from "@/lib/buttondown";
 import {
   CATEGORIA_LABEL,
   type Categoria,
@@ -26,8 +25,6 @@ const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ?? "https://noticias-ia.example.com";
 
 export const maxDuration = 60;
-
-type SubscriberRow = { email: string; unsubscribe_token: string | null };
 
 export async function GET(req: Request) {
   // Auth obligatoria: Vercel Cron envía Authorization: Bearer ${CRON_SECRET}.
@@ -49,10 +46,8 @@ export async function GET(req: Request) {
   if (!serviceKey) {
     return Response.json({ error: "SUPABASE_SERVICE_KEY missing" }, { status: 500 });
   }
-  const resendKey = process.env.RESEND_API_KEY;
-  const fromEmail = process.env.DIGEST_FROM_EMAIL;
-  if (!resendKey || !fromEmail) {
-    return Response.json({ error: "RESEND/from missing" }, { status: 500 });
+  if (!process.env.BUTTONDOWN_API_KEY) {
+    return Response.json({ error: "BUTTONDOWN_API_KEY missing" }, { status: 500 });
   }
 
   const admin = createClient(supabaseUrl, serviceKey, {
@@ -95,67 +90,28 @@ export async function GET(req: Request) {
     return Response.json({ ok: true, sent: 0, reason: "no items" });
   }
 
-  // Suscriptores confirmados, con su token de unsubscribe único.
-  const { data: subs } = await admin
-    .from("subscribers")
-    .select("email, unsubscribe_token")
-    .eq("confirmed", true);
+  const envio = await buttondown(
+    "POST",
+    "/emails",
+    {
+      subject: `Noticias IA · ${items.length} historias destacadas de la semana`,
+      body: renderEmail(items, usedFallback),
+      status: "about_to_send",
+      // Un boletín por día: si el cron se repite, Buttondown rechaza el segundo
+      // porque este nombre ya está usado.
+      slug: `semana-${new Date().toISOString().slice(0, 10)}`,
+    },
+    // Sin esta cabecera no deja enviar por primera vez desde la API.
+    { "X-Buttondown-Live-Dangerously": "true" }
+  );
 
-  const subscribers = (subs ?? []) as SubscriberRow[];
-  if (subscribers.length === 0) {
-    return Response.json({ ok: true, sent: 0, reason: "no subscribers" });
+  // Respondemos con error para que se vea en los logs de Vercel y en el envío
+  // manual de GitHub Actions.
+  if (!envio.ok) {
+    console.error("Buttondown no ha enviado el digest:", envio.code, envio.data?.detail);
+    return Response.json({ ok: false, error: envio.code }, { status: 502 });
   }
-
-  const subject = `Noticias IA · ${items.length} historias destacadas de la semana`;
-  const resend = new Resend(resendKey);
-
-  // Resend acepta hasta 100 emails por batch.send. Construimos uno por
-  // suscriptor (cada uno con su unsubscribe_token único) y los troceamos.
-  const BATCH_SIZE = 100;
-  const validSubs = subscribers.filter((s) => s.email);
-
-  let sent = 0;
-  let failed = 0;
-
-  for (let i = 0; i < validSubs.length; i += BATCH_SIZE) {
-    const chunk = validSubs.slice(i, i + BATCH_SIZE);
-    const payload = chunk.map((sub) => {
-      const unsubUrl = sub.unsubscribe_token
-        ? `${SITE_URL}/api/unsubscribe?token=${sub.unsubscribe_token}`
-        : `${SITE_URL}/suscribirse`;
-      return {
-        from: fromEmail,
-        to: sub.email,
-        subject,
-        html: renderEmail(items, unsubUrl, usedFallback),
-        headers: {
-          "List-Unsubscribe": `<${unsubUrl}>`,
-          // Solo con token: /suscribirse no puede dar de baja por POST.
-          ...(sub.unsubscribe_token && {
-            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-          }),
-        },
-      };
-    });
-
-    try {
-      const { data, error } = await resend.batch.send(payload);
-      if (error) {
-        console.error("Resend batch error:", error);
-        failed += chunk.length;
-      } else {
-        // batch.send devuelve { data: { data: [{id}, ...] } }
-        // El array interno tiene un id por email aceptado.
-        const accepted = data?.data?.length ?? chunk.length;
-        sent += accepted;
-      }
-    } catch (err) {
-      console.error("Resend batch exception:", err);
-      failed += chunk.length;
-    }
-  }
-
-  return Response.json({ ok: true, sent, failed, usedFallback });
+  return Response.json({ ok: true, items: items.length, usedFallback });
 }
 
 function collapseClusters(rows: Resumen[]): Resumen[] {
@@ -173,70 +129,34 @@ function collapseClusters(rows: Resumen[]): Resumen[] {
   return out;
 }
 
-function renderEmail(
-  items: Resumen[],
-  unsubUrl: string,
-  fallbackUsed: boolean
-): string {
-  const rows = items
-    .map((it) => {
-      const url = `${SITE_URL}/noticia/${it.id}`;
-      const cat = it.categoria
-        ? `<span style="display:inline-block;padding:2px 8px;border-radius:9999px;background:#312e81;color:#fff;font-size:11px;margin-right:6px">${
-            CATEGORIA_LABEL[it.categoria as Categoria]
-          }</span>`
-        : "";
-      return `
-        <tr>
-          <td style="padding:16px 0;border-bottom:1px solid #1f1f24">
-            <div style="font-size:12px;color:#9ca3af;margin-bottom:4px">${cat}${
-              it.fuente ?? ""
-            }</div>
-            <div style="font-size:18px;font-weight:600;line-height:1.3;margin-bottom:6px">
-              <a href="${url}" style="color:#fff;text-decoration:none">${escape(
-                it.titulo
-              )}</a>
-            </div>
-            <div style="font-size:14px;color:#cbd5e1;line-height:1.5">${escape(
-              it.resumen
-            )}</div>
-          </td>
-        </tr>`;
-    })
-    .join("");
+/** Solo el contenido: el diseño, la versión en texto y el enlace de baja los pone
+ *  Buttondown. */
+function renderEmail(items: Resumen[], fallbackUsed: boolean): string {
+  const noticias = items.map((it) => {
+    const origen = [
+      it.fuente,
+      it.categoria && CATEGORIA_LABEL[it.categoria as Categoria],
+    ].filter(Boolean);
+    return `
+<h2><a href="${SITE_URL}/noticia/${it.id}">${escape(it.titulo)}</a></h2>
+<p><em>${escape(origen.join(" · "))}</em></p>
+<p>${escape(it.resumen)}</p>`;
+  });
 
-  return `<!DOCTYPE html>
-<html><head><meta charset="utf-8"></head>
-<body style="margin:0;padding:0;background:#0a0a0b;color:#e5e7eb;font-family:system-ui,Segoe UI,Roboto,sans-serif">
-  <table align="center" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;padding:32px 16px">
-    <tr><td>
-      <h1 style="font-size:24px;margin:0 0 8px">Noticias IA · Semana</h1>
-      <p style="color:#9ca3af;margin:0 0 24px">${items.length} historias seleccionadas, ya resumidas y categorizadas.</p>
-      ${
-        fallbackUsed
-          ? `<div style="margin:0 0 24px;padding:12px 16px;background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.4);border-radius:8px;color:#fcd34d;font-size:13px;line-height:1.5">
-        ⚠ Esta semana incluimos algunos resúmenes pendientes de revisión manual. Verifica con la fuente original antes de citar datos concretos.
-      </div>`
-          : ""
-      }
-    </td></tr>
-    ${rows}
-    <tr><td style="padding:24px 0 8px;text-align:center;color:#9ca3af;font-size:12px">
-      <a href="${SITE_URL}" style="color:#7c5cff">Ver más en la web</a>
-    </td></tr>
-    <tr><td style="padding:8px 0;text-align:center;color:#6b7280;font-size:11px;line-height:1.6;border-top:1px solid #1f1f24;margin-top:8px">
-      Recibes esto porque te suscribiste en <a href="${SITE_URL}" style="color:#9ca3af">noticias-ia</a>.<br>
-      <a href="${unsubUrl}" style="color:#9ca3af">Darse de baja</a> ·
-      <a href="${SITE_URL}/suscribirse" style="color:#9ca3af">Gestionar suscripción</a>
-    </td></tr>
-  </table>
-</body></html>`;
+  return `<!-- buttondown-editor-mode: fancy --><p>${items.length} historias de esta semana, con resúmenes generados con IA.</p>${
+    fallbackUsed
+      ? "\n<p><strong>Algunos resúmenes están pendientes de revisión.</strong> Comprueba los datos en la fuente original antes de citarlos.</p>"
+      : ""
+  }${noticias.join("")}
+<p><a href="${SITE_URL}">Ver más noticias</a></p>`;
 }
 
+/** Las llaves también: Buttondown leería {{ }} y {% %} como código de plantilla. */
 function escape(s: string): string {
   return s
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/{/g, "&#123;");
 }

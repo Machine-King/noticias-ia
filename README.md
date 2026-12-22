@@ -12,7 +12,7 @@ Web que scrapea, resume, **categoriza** y **agrupa por historia** noticias y vid
 | Embeddings | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (dim 384, local) |
 | BD | Supabase Postgres + **pgvector** |
 | Frontend | Next.js 14 (App Router, RSC) + Tailwind + `@xenova/transformers` (búsqueda semántica) |
-| Email | Resend (digest semanal vía Vercel Cron) |
+| Email | Buttondown: lista, confirmación, envío y baja (digest semanal vía Vercel Cron) |
 | Scheduler | Tarea programada de Windows o GitHub Actions |
 | CI | GitHub Actions (healthcheck semanal) |
 
@@ -36,9 +36,10 @@ noticias-ia/
 │   │   ├── page.tsx         # home con filtros + clusters + búsqueda híbrida
 │   │   ├── noticia/[id]/    # detalle, OG, "otras fuentes" del cluster
 │   │   ├── suscribirse/     # form newsletter
+│   │   ├── privacidad/      # qué datos se guardan y para qué
 │   │   ├── api/
 │   │   │   ├── subscribe/   # POST suscripción
-│   │   │   └── digest/      # cron semanal Resend
+│   │   │   └── digest/      # cron semanal de la newsletter
 │   │   ├── feed.xml/        # RSS propio
 │   │   ├── sitemap.ts
 │   │   └── robots.ts
@@ -48,6 +49,8 @@ noticias-ia/
 │   │   ├── semantic.ts      # @xenova/transformers server-side
 │   │   ├── readState.ts     # localStorage "ya leído"
 │   │   ├── format.ts        # fechas relativas
+│   │   ├── buttondown.ts    # API de la newsletter
+│   │   ├── site.ts          # responsable y contacto para /privacidad
 │   │   └── supabase.ts
 │   └── vercel.json          # cron lunes 09:00 UTC
 ├── supabase/schema.sql      # tablas, índices, pgvector, RPC, RLS
@@ -75,7 +78,7 @@ noticias-ia/
         └─ Supabase: scraper_runs (stats)
 
 [Vercel ISR] revalida home cada 5 min
-[Vercel Cron lunes 09:00 UTC] /api/digest → Resend → suscriptores
+[Vercel Cron lunes 09:00 UTC] /api/digest → Buttondown → suscriptores
 [GitHub Actions lunes 08:00 UTC] healthcheck → issue si falla
 ```
 
@@ -205,8 +208,7 @@ npm run dev     # http://localhost:3000
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - `NEXT_PUBLIC_SITE_URL` (tu dominio)
    - `SUPABASE_SERVICE_KEY` (server-only, para `/api/digest`)
-   - `RESEND_API_KEY` (de https://resend.com)
-   - `DIGEST_FROM_EMAIL` (formato: `Noticias IA <hola@tudominio.com>`)
+   - `BUTTONDOWN_API_KEY` (newsletter: crea una cuenta en https://buttondown.com, pon el idioma en español en los ajustes y copia la clave de API → Keys)
    - `CRON_SECRET` (cualquier string aleatorio largo)
 4. Deploy. Vercel detecta `vercel.json` y arma el cron del lunes.
 
@@ -221,7 +223,8 @@ npm run dev     # http://localhost:3000
 - **Búsqueda híbrida**: ILIKE primero; si no hay match, fallback semántico vía pgvector.
 - **Estado "ya leído"**: localStorage, las cards leídas se atenúan.
 - **Validación**: detecta resúmenes con entidades inventadas (`needs_review`).
-- **Newsletter semanal**: form de suscripción + cron de Vercel + email con Resend.
+- **Newsletter semanal**: form de suscripción + cron de Vercel + envío con Buttondown, que no exige un dominio propio y es gratis hasta 100 suscriptores. Los suscriptores se ven y se borran allí.
+- **Privacidad**: `/privacidad` explica qué se guarda de los suscriptores. El responsable y su correo están en `frontend/lib/site.ts`.
 - **RSS propio**: `/feed.xml` para que la web sea agregable.
 - **Sitemap dinámico**: SEO automático.
 - **Open Graph por noticia**: cuando compartes un link, se ve bonito.

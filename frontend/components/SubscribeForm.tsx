@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import { RESPONSABLE } from "@/lib/site";
+
 type Status =
   | { kind: "idle" }
   | { kind: "loading" }
@@ -62,44 +64,60 @@ export function SubscribeForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-3 sm:flex-row">
-      {/* Honeypot — los humanos no lo ven, los bots lo rellenan. */}
-      <input
-        type="text"
-        name="website"
-        tabIndex={-1}
-        autoComplete="off"
-        value={website}
-        onChange={(e) => setWebsite(e.target.value)}
-        aria-hidden="true"
-        style={{
-          position: "absolute",
-          left: "-9999px",
-          width: 1,
-          height: 1,
-          opacity: 0,
-        }}
-      />
-      <input
-        type="email"
-        required
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
-        placeholder="tu@email.com"
-        className="flex-1 rounded-lg border border-border bg-bg px-4 py-3 text-sm text-fg-strong placeholder:text-muted-fg focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-      />
-      <button
-        type="submit"
-        disabled={status.kind === "loading"}
-        className="rounded-lg bg-primary-soft px-6 py-3 text-sm font-medium text-primary-fg transition hover:bg-primary disabled:opacity-60"
-      >
-        {status.kind === "loading" ? "Enviando..." : "Suscribirse"}
-      </button>
+    <>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-3 sm:flex-row">
+        {/* Honeypot — los humanos no lo ven, los bots lo rellenan. */}
+        <input
+          type="text"
+          name="website"
+          tabIndex={-1}
+          autoComplete="off"
+          value={website}
+          onChange={(e) => setWebsite(e.target.value)}
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            left: "-9999px",
+            width: 1,
+            height: 1,
+            opacity: 0,
+          }}
+        />
+        <input
+          type="email"
+          required
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="tu@email.com"
+          className="flex-1 rounded-lg border border-border bg-bg px-4 py-3 text-sm text-fg-strong placeholder:text-muted-fg focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+        />
+        <button
+          type="submit"
+          disabled={status.kind === "loading"}
+          className="rounded-lg bg-primary-soft px-6 py-3 text-sm font-medium text-primary-fg transition hover:bg-primary disabled:opacity-60"
+        >
+          {status.kind === "loading" ? "Enviando..." : "Suscribirse"}
+        </button>
+      </form>
+
       {status.kind === "error" && (
-        <span className="text-sm text-red-600 dark:text-red-400 sm:absolute sm:mt-14">
+        <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-400">
           {status.message}
-        </span>
+        </p>
       )}
-    </form>
+
+      <p className="mt-4 text-pretty text-sm text-muted-fg">
+        Responsable: {RESPONSABLE.nombre}. Usamos tu correo solo para enviarte
+        la newsletter, y puedes darte de baja cuando quieras. Más información
+        en{" "}
+        <a
+          href="/privacidad"
+          className="text-fg-soft underline underline-offset-2 hover:text-fg-strong"
+        >
+          Privacidad
+        </a>
+        .
+      </p>
+    </>
   );
 }

@@ -58,18 +58,6 @@ exception when others then
              using ivfflat (embedding vector_cosine_ops) with (lists = 100)';
 end$$;
 
--- 4. Tabla de suscriptores a la newsletter
-create table if not exists public.subscribers (
-    id                bigserial primary key,
-    email             text unique not null,
-    confirmed         boolean not null default false,
-    confirm_token     text unique,
-    unsubscribe_token text unique,
-    created_at        timestamptz not null default now()
-);
-
-create index if not exists idx_subscribers_confirmed on public.subscribers (confirmed);
-
 -- 5. Tabla de logs de ejecución del scraper (observabilidad)
 create table if not exists public.scraper_runs (
     id            bigserial primary key,
@@ -231,7 +219,6 @@ grant execute on function
 -- 7. RLS
 -- =====================================================================
 alter table public.resumenes  enable row level security;
-alter table public.subscribers enable row level security;
 alter table public.scraper_runs enable row level security;
 alter table public.descartados enable row level security;
 
@@ -240,11 +227,8 @@ drop policy if exists "anon_read_resumenes" on public.resumenes;
 create policy "anon_read_resumenes" on public.resumenes
     for select using (true);
 
--- subscribers, scraper_runs y descartados no tienen políticas: con RLS activo,
--- solo service_role puede leerlas y escribir en ellas. El alta en la newsletter
--- pasa por /api/subscribe, que usa esa clave. La política que quitamos aquí
--- dejaba a cualquiera dar de alta correos ajenos ya confirmados.
-drop policy if exists "anon_insert_subscribers" on public.subscribers;
+-- scraper_runs y descartados no tienen políticas: con RLS activo, solo
+-- service_role puede leerlas y escribir en ellas.
 
 -- =====================================================================
 -- 8. Migración para esquemas antiguos (añadir columnas si faltan)
@@ -255,10 +239,3 @@ alter table public.resumenes add column if not exists categoria text;
 alter table public.resumenes add column if not exists embedding vector(384);
 alter table public.resumenes add column if not exists cluster_id bigint;
 alter table public.resumenes add column if not exists needs_review boolean not null default false;
-alter table public.subscribers add column if not exists unsubscribe_token text unique;
-
--- Backfill: a suscriptores antiguos sin token les generamos uno (idempotente).
--- Sin esto, los confirmados pre-migration no pueden darse de baja con un click.
-update public.subscribers
-   set unsubscribe_token = gen_random_uuid()::text
- where unsubscribe_token is null;
