@@ -1,0 +1,4 @@
+# Dependencias adicionales para desarrollo y tests.
+# Instalar con: pip install -r requirements-dev.txt
+-r requirements.txt
+pytest==9.0.3

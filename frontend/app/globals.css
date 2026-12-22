@@ -1,0 +1,102 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Tokens light por defecto */
+:root {
+  color-scheme: light;
+  --bg: 255 255 255;
+  --surface: 251 251 251;
+  --muted: 244 242 238;
+  --muted-fg: 107 114 128;
+  --border: 229 231 235;
+  --fg: 17 24 39;
+  --fg-strong: 17 24 39;
+  --fg-soft: 75 85 99;
+  --primary: 255 157 0;
+  --primary-soft: 255 210 30;
+  --primary-fg: 0 0 0;
+}
+
+/* Dark mode: misma escala pero invertida. Mantenemos el amarillo HF
+   como color de marca; ajustamos primary-soft a un tono ligeramente
+   más cálido para mejor contraste sobre fondo oscuro. */
+html.dark {
+  color-scheme: dark;
+  --bg: 10 10 11;
+  --surface: 18 18 20;
+  --muted: 31 31 36;
+  --muted-fg: 156 163 175;
+  --border: 38 38 43;
+  --fg: 229 231 235;
+  --fg-strong: 243 244 246;
+  --fg-soft: 209 213 219;
+  --primary: 255 157 0;
+  --primary-soft: 251 191 36;
+  --primary-fg: 0 0 0;
+}
+
+html,
+body {
+  background: rgb(var(--bg));
+  color: rgb(var(--fg));
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a {
+  color: inherit;
+}
+
+/* Scrollbar discreta — variantes claras y oscuras automáticas */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: rgb(var(--bg));
+}
+::-webkit-scrollbar-thumb {
+  background: rgb(var(--border));
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--muted-fg) / 0.5);
+}
+
+/* Truncado multilínea */
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.line-clamp-3 {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Loading bar superior */
+@keyframes loadingBar {
+  0% {
+    transform: translateX(-100%);
+  }
+  50% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+.loading-bar {
+  width: 40%;
+  animation: loadingBar 1.2s ease-in-out infinite;
+}
+
+/* Selección con el amarillo HF */
+::selection {
+  background: rgb(var(--primary-soft));
+  color: rgb(var(--primary-fg));
+}

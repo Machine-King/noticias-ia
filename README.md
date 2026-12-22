@@ -1,0 +1,245 @@
+# Noticias IA
+
+Web que scrapea, resume, **categoriza** y **agrupa por historia** noticias y videos sobre IA generativa. Newsletter semanal por email opcional.
+
+## Stack
+
+| Capa | Tecnología |
+|------|-----------|
+| Scraping | `feedparser` (RSS), `trafilatura` (artículos), `youtube-transcript-api` |
+| Idioma | `langdetect` |
+| Tema + resumen + categoría + calidad | **Groq** (GPT-OSS 120B), una sola llamada por item |
+| Embeddings | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (dim 384, local) |
+| BD | Supabase Postgres + **pgvector** |
+| Frontend | Next.js 14 (App Router, RSC) + Tailwind + `@xenova/transformers` (búsqueda semántica) |
+| Email | Resend (digest semanal vía Vercel Cron) |
+| Scheduler | Tarea programada de Windows o GitHub Actions |
+| CI | GitHub Actions (healthcheck semanal) |
+
+## Estructura
+
+```
+noticias-ia/
+├── backend/                 # Pipeline Python
+│   ├── scraper.py           # Orquestador
+│   ├── extract.py           # trafilatura + transcript + langdetect
+│   ├── llm.py               # Groq: resumen + categoría + calidad (1 call)
+│   ├── embeddings.py        # sentence-transformers (local, ligero)
+│   ├── dedup.py             # cluster_id por cosine similarity
+│   ├── db.py                # cliente Supabase + scraper_runs + descartados
+│   ├── sources.py           # RSS + canales YouTube
+│   ├── healthcheck.py       # valida que todas las fuentes responden
+│   ├── tests/               # tests unitarios
+│   └── run_scraper.bat
+├── frontend/                # Next.js
+│   ├── app/
+│   │   ├── page.tsx         # home con filtros + clusters + búsqueda híbrida
+│   │   ├── noticia/[id]/    # detalle, OG, "otras fuentes" del cluster
+│   │   ├── suscribirse/     # form newsletter
+│   │   ├── api/
+│   │   │   ├── subscribe/   # POST suscripción
+│   │   │   └── digest/      # cron semanal Resend
+│   │   ├── feed.xml/        # RSS propio
+│   │   ├── sitemap.ts
+│   │   └── robots.ts
+│   ├── components/
+│   ├── lib/
+│   │   ├── queries.ts       # CRUD + collapseClusters
+│   │   ├── semantic.ts      # @xenova/transformers server-side
+│   │   ├── readState.ts     # localStorage "ya leído"
+│   │   ├── format.ts        # fechas relativas
+│   │   └── supabase.ts
+│   └── vercel.json          # cron lunes 09:00 UTC
+├── supabase/schema.sql      # tablas, índices, pgvector, RPC, RLS
+└── .github/workflows/       # healthcheck diario
+```
+
+## Pipeline
+
+```
+[Scheduler]
+   └─> scraper.py
+        ├─ feedparser                 # 8 RSS + 4 canales YT (todo en español)
+        ├─ Supabase: filter id_url ya en BD o en `descartados`
+        ├─ for cada nuevo:
+        │   ├─ trafilatura / transcript
+        │   ├─ skip si no menciona la IA (sin gastar LLM)
+        │   ├─ langdetect             → metadata
+        │   ├─ Groq (GPT-OSS 120B)  → relevante + resumen + categoria + quality + needs_review
+        │   │                            (en una sola llamada con JSON estructurado)
+        │   ├─ skip si relevante=false o quality=baja
+        │   │                            (los skips definitivos van a `descartados`)
+        │   ├─ MiniLM local           → embedding (384)
+        │   ├─ pgvector RPC           → cluster_id (si similar > 0.85)
+        │   └─ insert
+        └─ Supabase: scraper_runs (stats)
+
+[Vercel ISR] revalida home cada 5 min
+[Vercel Cron lunes 09:00 UTC] /api/digest → Resend → suscriptores
+[GitHub Actions lunes 08:00 UTC] healthcheck → issue si falla
+```
+
+---
+
+## Setup
+
+### 1. Supabase
+
+1. Crear proyecto en https://supabase.com.
+2. SQL Editor → pegar [`supabase/schema.sql`](supabase/schema.sql) y ejecutar. Es idempotente: vuelve a ejecutarlo cuando el esquema cambie.
+3. Project Settings → API:
+   - **Project URL** y **anon key** → `frontend/.env.local`
+   - **service_role key** → `backend/.env` y Vercel env vars
+
+### 2. Backend
+
+> **Importante**: usar **Python 3.11 o 3.12**. Python 3.14 (lanzado oct-2025)
+> aún no tiene wheels precompiladas para `torch`/`youtube-transcript-api`/etc.
+> Si tienes 3.14, instala 3.11 desde https://www.python.org/downloads/release/python-31110/
+> y crea el venv apuntando a ese binario explícitamente.
+
+```bash
+cd backend
+# Crear venv con Python 3.11 (NO uses python.exe sin más si tu default es 3.14):
+"C:\Python311\python.exe" -m venv ../.venv         # Windows con 3.11 instalado en C:\Python311
+# o
+py -3.11 -m venv ../.venv                          # con el launcher py
+../.venv/Scripts/activate                           # Windows
+pip install -r requirements.txt
+cp .env.example .env                                # rellenar SUPABASE_URL, SUPABASE_SERVICE_KEY y GROQ_API_KEY
+python healthcheck.py                               # valida fuentes (no necesita BD)
+python scraper.py --limit 1                         # prueba en seco
+```
+
+**Asegúrate de activar el venv** antes de cada `pip install` o `python`.
+Si abres una terminal nueva, el venv NO se activa solo. En Windows:
+```
+.venv\Scripts\activate
+```
+El prompt cambiará a `(.venv) C:\...>`. Si no aparece `(.venv)`, estás usando el Python global.
+
+**Modelos descargados** (primera vez, ~470 MB en `~/.cache/huggingface`):
+- `paraphrase-multilingual-MiniLM-L12-v2` (embeddings, local)
+
+El resumen y la categorización se hacen vía **API de Groq** (free tier
+suficiente para volumen normal — GPT-OSS 120B: 30 reqs/min, 1.000
+requests/día y 200.000 tokens/día).
+
+**Tiempos**:
+- Por artículo: **3-5 s** (1 llamada API + 0.1 s embedding local)
+- Total para 30-60 items nuevos: **3-5 min**
+
+**Flags útiles**:
+```bash
+python scraper.py --limit 2                        # 2 items por fuente (pruebas)
+python scraper.py --lang en,es                     # solo inglés y español
+python scraper.py --lang all                       # cualquier idioma (default)
+python scraper.py --no-embed                       # sin búsqueda semántica ni dedup
+```
+
+**Free tier de Groq**: 30 reqs/min, 1.000 reqs/día, 8.000 tokens/min y
+200.000 tokens/día **por modelo** en `openai/gpt-oss-120b`. Si un modelo
+agota su cuota o falla, la cascada prueba el bucket independiente de
+`openai/gpt-oss-20b` y `qwen/qwen3.8-27b`. También puedes cambiar el
+modelo principal vía `GROQ_MODEL=openai/gpt-oss-20b` en el `.env` (más
+rápido y barato) o pasar al plan de pago de Groq (GPT-OSS 120B cuesta
+~$0,15/M tokens de entrada y ~$0,60/M de salida).
+
+### 3. Scheduling — setup híbrido recomendado
+
+**YouTube bloquea las IPs de cloud providers** (Azure, AWS, GCP). GitHub
+Actions corre en Azure, así que las transcripciones de videos fallan ahí.
+Workaround: **noticias en Actions, videos en local**.
+
+#### A) GitHub Actions → solo noticias (cron 6h)
+
+1. GitHub → repo → **Settings** → **Secrets and variables** → **Actions**:
+   - `SUPABASE_URL`
+   - `SUPABASE_SERVICE_KEY`
+   - `GROQ_API_KEY`
+   - `SITE_URL` (para enviar el digest a mano si falla el cron de Vercel)
+   - `CRON_SECRET` (idem)
+2. El workflow [`scraper.yml`](.github/workflows/scraper.yml) corre `python scraper.py --only=news` cada 6h.
+3. Lanzar a mano la primera vez: Actions → "Scraper de noticias" → Run workflow.
+
+#### B) Tarea programada Windows → solo videos
+
+`backend/run_scraper.bat` corre `python scraper.py --only=videos`. Tu IP residencial suele funcionar mejor que las de cloud; si YouTube la bloquea, el scraper reintenta con yt-dlp y, si hace falta, cookies del navegador.
+
+Programador de tareas → Crear tarea básica:
+- Desencadenador: cada 12-24 h (los canales de YouTube no suben más rápido).
+- Acción: `backend\run_scraper.bat`, "Iniciar en" `backend\`.
+- Logs rotativos en `backend/logs/scraper.log` (5 MB × 5 backups).
+
+Si tu PC está apagado, los videos no entran ese día. Aceptable para un proyecto personal: el día siguiente al encender entran todos los pendientes.
+
+#### Si la transcripción falla en local también
+
+El scraper tiene dos fallbacks: si `youtube-transcript-api` falla (`IpBlocked`, `RequestBlocked`, token PO o vídeo sin subs), reintenta con **yt-dlp**; si tampoco hay subtítulos, usa la **descripción del feed RSS** del video. Información más superficial pero el item se guarda igualmente.
+
+Si ves `403 Access denied` o `IpBlocked` (algunos ISPs y casi todas las VPN están bloqueados por YouTube), prueba **sin VPN** y, si persiste, exporta las cookies de tu navegador en `backend/.env`:
+
+```bash
+YT_COOKIES_FROM_BROWSER=chrome   # o edge, firefox, "firefox:perfil"
+# Alternativa: cookies exportadas en formato Netscape
+# YT_COOKIES_FILE=C:\ruta\a\cookies.txt
+```
+
+Cierra Chrome/Edge antes de lanzar el scraper si yt-dlp no puede leer su base de cookies en Windows. Tras actualizar el repo, ejecuta `pip install -r requirements.txt` para instalar `yt-dlp`.
+
+### 4. Frontend
+
+```bash
+cd frontend
+npm install
+cp .env.local.example .env.local
+npm run dev     # http://localhost:3000
+```
+
+### 5. Deploy en Vercel
+
+1. Sube el repo a GitHub.
+2. Vercel → New Project → importar repo, Root Directory `frontend`.
+3. Environment Variables (todas):
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - `NEXT_PUBLIC_SITE_URL` (tu dominio)
+   - `SUPABASE_SERVICE_KEY` (server-only, para `/api/digest`)
+   - `RESEND_API_KEY` (de https://resend.com)
+   - `DIGEST_FROM_EMAIL` (formato: `Noticias IA <hola@tudominio.com>`)
+   - `CRON_SECRET` (cualquier string aleatorio largo)
+4. Deploy. Vercel detecta `vercel.json` y arma el cron del lunes.
+
+---
+
+## Funcionalidades
+
+- **Filtro de tema**: solo se publica lo que trata de IA. Lo que ni la menciona se descarta sin coste; en el resto decide el LLM (`relevante`, criterio en `SYSTEM_PROMPT` de `llm.py`). Los descartes se cuentan en `scraper_runs.notas`, no como errores.
+- **Memoria de descartados**: lo rechazado tras leer el texto completo se guarda en la tabla `descartados` y no se vuelve a evaluar. Los fallos de Groq, los videos sin transcripción y las páginas casi vacías no se guardan: se reintentan. Si cambias el criterio del filtro, vacía la tabla con `delete from public.descartados;`.
+- **Categorización automática**: producto, investigación, regulación, negocios, tutorial, opinión.
+- **Agrupación por historia**: cuando 3 fuentes cubren la misma noticia, la home muestra solo la principal y el detalle lista las otras (`cluster_id` por similitud cosine ≥ 0.85).
+- **Búsqueda híbrida**: ILIKE primero; si no hay match, fallback semántico vía pgvector.
+- **Estado "ya leído"**: localStorage, las cards leídas se atenúan.
+- **Validación**: detecta resúmenes con entidades inventadas (`needs_review`).
+- **Newsletter semanal**: form de suscripción + cron de Vercel + email con Resend.
+- **RSS propio**: `/feed.xml` para que la web sea agregable.
+- **Sitemap dinámico**: SEO automático.
+- **Open Graph por noticia**: cuando compartes un link, se ve bonito.
+- **Healthcheck en CI**: GitHub Actions abre issue si una fuente cae.
+- **Observabilidad**: tabla `scraper_runs` con candidatos / nuevos / insertados / errores por corrida.
+
+## Tests
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+python -m pytest tests/
+```
+
+## Editar fuentes
+
+Editas [`backend/sources.py`](backend/sources.py). Para añadir un canal de YouTube:
+1. Abre el canal en el navegador.
+2. Ctrl+U → Ctrl+F → buscar `"channelId":"UC...` o `"externalId"`.
+3. Pega ese `UC...` en `channel_id`.
+4. `python healthcheck.py` para validar.
