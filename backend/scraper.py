@@ -301,7 +301,7 @@ class Pipeline:
                 vec = embed(seed)
                 if vec is not None:
                     item["embedding"] = vec
-                    item["cluster_id"] = find_cluster_id(vec)
+                    item["cluster_id"] = find_cluster_id(vec, item.get("published_at"))
 
             ok = insert_resumen(item)
             if ok:
