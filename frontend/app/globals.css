@@ -71,28 +71,26 @@ a {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.line-clamp-3 {
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
 
-/* Loading bar superior */
+/* Loading bar superior: mide el 40 %, así que al 250 % de su ancho ha cruzado
+   toda la pantalla. */
 @keyframes loadingBar {
-  0% {
+  from {
     transform: translateX(-100%);
   }
-  50% {
-    transform: translateX(0%);
-  }
-  100% {
-    transform: translateX(100%);
+  to {
+    transform: translateX(250%);
   }
 }
 .loading-bar {
   width: 40%;
   animation: loadingBar 1.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading-bar {
+    width: 100%;
+    animation: none;
+  }
 }
 
 /* Selección con el amarillo HF */

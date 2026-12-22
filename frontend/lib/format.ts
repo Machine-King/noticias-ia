@@ -32,8 +32,3 @@ function formatAbsolute(d: Date): string {
     year: "numeric",
   });
 }
-
-export function isFresh(iso: string | null, hours = 24): boolean {
-  if (!iso) return false;
-  return Date.now() - new Date(iso).getTime() < hours * HOUR;
-}

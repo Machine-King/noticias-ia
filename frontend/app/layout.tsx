@@ -47,11 +47,11 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: noFlashScript }} />
       </head>
       <body className="min-h-screen bg-bg text-fg">
-        <header className="sticky top-0 z-30 border-b border-border bg-bg/85 backdrop-blur">
+        <header className="sticky top-0 z-30 border-b border-border bg-bg">
           <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5">
             <a href="/" className="flex items-center gap-2.5">
               <span
-                className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary-soft font-bold text-black"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-soft font-bold text-black"
                 aria-hidden
               >
                 AI
@@ -60,7 +60,7 @@ export default function RootLayout({
                 <div className="font-semibold tracking-tight text-fg-strong">
                   Noticias IA
                 </div>
-                <div className="text-xs text-muted-fg">
+                <div className="hidden text-xs text-muted-fg sm:block">
                   Resumen diario de IA generativa
                 </div>
               </div>
@@ -83,7 +83,7 @@ export default function RootLayout({
           </div>
         </header>
 
-        <main className="mx-auto max-w-6xl px-4 py-10">{children}</main>
+        <main className="mx-auto max-w-6xl px-4 py-6 sm:py-8">{children}</main>
 
         <footer className="mt-20 border-t border-border bg-surface">
           <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-3 px-4 py-8 text-xs text-muted-fg sm:flex-row sm:items-center">

@@ -219,9 +219,9 @@ npm run dev     # http://localhost:3000
 - **Filtro de tema**: solo se publica lo que trata de IA. Lo que ni la menciona se descarta sin coste; en el resto decide el LLM (`relevante`, criterio en `SYSTEM_PROMPT` de `llm.py`). Los descartes se cuentan en `scraper_runs.notas`, no como errores.
 - **Memoria de descartados**: lo rechazado tras leer el texto completo se guarda en la tabla `descartados` y no se vuelve a evaluar. Los fallos de Groq, los videos sin transcripción y las páginas casi vacías no se guardan: se reintentan. Si cambias el criterio del filtro, vacía la tabla con `delete from public.descartados;`.
 - **Categorización automática**: producto, investigación, regulación, negocios, tutorial, opinión.
-- **Agrupación por historia**: cuando 3 fuentes cubren la misma noticia, la home muestra solo la principal y el detalle lista las otras (`cluster_id` por similitud cosine ≥ 0.85).
+- **Agrupación por historia**: cuando 3 fuentes cubren la misma noticia, la home muestra solo la principal, con el nombre de las otras fuentes, y el detalle enlaza a cada una (`cluster_id` por similitud cosine ≥ 0.85).
 - **Búsqueda híbrida**: ILIKE primero; si no hay match, fallback semántico vía pgvector.
-- **Estado "ya leído"**: localStorage, las cards leídas se atenúan.
+- **Estado "ya leído"**: localStorage; en la lista, los titulares leídos salen en gris y con «Leído».
 - **Validación**: detecta resúmenes con entidades inventadas (`needs_review`).
 - **Newsletter semanal**: form de suscripción + cron de Vercel + envío con Buttondown, que no exige un dominio propio y es gratis hasta 100 suscriptores. Los suscriptores se ven y se borran allí.
 - **Privacidad**: `/privacidad` explica qué se guarda de los suscriptores. El responsable y su correo están en `frontend/lib/site.ts`.

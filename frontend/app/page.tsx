@@ -3,9 +3,13 @@ import type { Metadata } from "next";
 import { Filters } from "@/components/Filters";
 import { NewsCard } from "@/components/NewsCard";
 import { Pagination } from "@/components/Pagination";
-import { fetchFuentes, fetchResumenes } from "@/lib/queries";
+import {
+  collapseClusters,
+  fetchFuentes,
+  fetchFuentesPorHistoria,
+  fetchResumenes,
+} from "@/lib/queries";
 import { searchSemanticServer } from "@/lib/semantic";
-import { collapseClusters } from "@/lib/queries";
 
 export const revalidate = 300;
 
@@ -77,7 +81,7 @@ export default async function HomePage({
   // Si la búsqueda textual no devuelve nada, hacemos fallback semántico.
   let semantic: typeof rows = [];
   let semanticUsed = false;
-  if (q && rows.length === 0) {
+  if (q && rows.length === 0 && page === 1) {
     const sem = await searchSemanticServer(q, pageSize, {
       tipo,
       fuente,
@@ -88,69 +92,79 @@ export default async function HomePage({
   }
 
   const display = semanticUsed ? semantic : rows;
+  const fuentesPorHistoria = await fetchFuentesPorHistoria(display);
+
+  let estado: string;
+  if (semanticUsed) {
+    estado = `Sin coincidencias exactas para “${q}”. Esto es lo más parecido por tema.`;
+  } else if (count === 0 && page > 1) {
+    estado = "No hay más resultados.";
+  } else {
+    const unidad = q ? "resultado" : tipo ?? "historia";
+    estado = `${count} ${unidad}${count === 1 ? "" : "s"}`;
+    if (q) estado += ` para “${q}”`;
+  }
 
   return (
     <>
-      <section className="mb-10">
-        <h1 className="text-4xl font-bold tracking-tight text-fg-strong sm:text-5xl">
-          Lo último en{" "}
-          <span className="bg-gradient-to-r from-primary to-orange-500 bg-clip-text text-transparent">
-            IA generativa
-          </span>
+      <section className="mb-5 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <h1 className="text-2xl font-bold tracking-tight text-fg-strong sm:text-3xl">
+          Lo último en IA generativa
         </h1>
-        <p className="mt-3 max-w-2xl text-base text-muted-fg">
+        <p className="text-sm text-muted-fg">
           Resúmenes automáticos de noticias y videos de las principales
-          fuentes. Categorizado, agrupado por historia y con búsqueda
-          semántica.
+          fuentes, agrupados por historia.
         </p>
       </section>
 
       <Filters
         fuentes={fuentes}
         active={{ tipo, fuente, categoria, q }}
-      />
+        estado={estado}
+      >
+        {display.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-border bg-muted p-12 text-center text-fg-soft">
+            {q && (tipo || fuente || categoria) ? (
+              <>
+                No hay resultados para <b>“{q}”</b> con estos filtros.{" "}
+                <a
+                  href={`/?q=${encodeURIComponent(q)}`}
+                  className="font-medium text-fg-strong underline underline-offset-2"
+                >
+                  Buscar en todo
+                </a>
+              </>
+            ) : (
+              "No hay resultados."
+            )}
+          </div>
+        ) : (
+          <ul role="list" className="border-b border-border">
+            {display.map((item, idx) => (
+              <NewsCard
+                key={item.id}
+                item={item}
+                fuentes={
+                  item.cluster_id == null
+                    ? undefined
+                    : fuentesPorHistoria.get(item.cluster_id)
+                }
+                // Las primeras se ven al abrir; el resto carga lazy.
+                priority={idx < 5}
+              />
+            ))}
+          </ul>
+        )}
 
-      {semanticUsed && (
-        <div className="mb-4 rounded-lg border border-blue-200 bg-blue-50 dark:border-blue-500/30 dark:bg-blue-500/10 px-4 py-2 text-sm text-blue-800 dark:text-blue-300">
-          Sin coincidencias literales para <b>“{q}”</b>. Mostrando resultados por
-          similitud semántica.
-        </div>
-      )}
-
-      {display.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border bg-muted p-12 text-center text-fg-soft">
-          {q && (tipo || fuente || categoria) ? (
-            <>
-              No hay resultados para <b>“{q}”</b> con estos filtros.{" "}
-              <a
-                href={`/?q=${encodeURIComponent(q)}`}
-                className="font-medium text-fg-strong underline underline-offset-2"
-              >
-                Buscar en todo
-              </a>
-            </>
-          ) : (
-            "No hay resultados."
-          )}
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {display.map((item, idx) => (
-            // priority en las primeras 3 cards (above-the-fold) para
-            // mejorar LCP. El resto carga lazy.
-            <NewsCard key={item.id} item={item} priority={idx < 3} />
-          ))}
-        </div>
-      )}
-
-      {!semanticUsed && (
-        <Pagination
-          page={page}
-          pageSize={pageSize}
-          total={count}
-          searchParams={searchParams}
-        />
-      )}
+        {!semanticUsed && (
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={count}
+            searchParams={searchParams}
+          />
+        )}
+      </Filters>
     </>
   );
 }

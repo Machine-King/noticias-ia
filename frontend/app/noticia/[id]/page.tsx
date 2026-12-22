@@ -3,6 +3,7 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 
 import { BackLink } from "@/components/BackLink";
+import { AlertIcon, PlayIcon } from "@/components/icons";
 import { MarkAsRead } from "@/components/MarkAsRead";
 import { formatRelativeDate } from "@/lib/format";
 import { fetchClusterMembers, fetchResumen } from "@/lib/queries";
@@ -74,13 +75,14 @@ export default async function NoticiaDetalle({
 
       <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted-fg">
         <span
-          className={`rounded-md px-2 py-0.5 text-xs font-medium ${
+          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium ${
             isVideo
               ? "bg-red-50 text-red-700 border border-red-200 dark:bg-red-500/10 dark:text-red-300 dark:border-red-500/30"
               : "bg-muted text-fg-soft border border-border"
           }`}
         >
-          {isVideo ? "▶ Video" : "Noticia"}
+          {isVideo && <PlayIcon className="h-3 w-3" />}
+          {isVideo ? "Video" : "Noticia"}
         </span>
         {item.fuente && (
           <span className="font-medium text-fg-soft">{item.fuente}</span>
@@ -127,10 +129,13 @@ export default async function NoticiaDetalle({
       ) : null}
 
       {item.needs_review && (
-        <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-500/30 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">
-          ⚠ <b>Resumen pendiente de revisión.</b> El resumen automático contiene
-          entidades que no se encontraron literalmente en el original.
-          Recomendamos verificar con la fuente.
+        <div className="mb-6 flex gap-2.5 rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-500/30 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">
+          <AlertIcon className="mt-0.5 h-4 w-4 shrink-0" />
+          <p>
+            <b>Resumen pendiente de revisión.</b> El resumen automático contiene
+            entidades que no se encontraron literalmente en el original.
+            Recomendamos verificar con la fuente.
+          </p>
         </div>
       )}
 
@@ -170,7 +175,7 @@ export default async function NoticiaDetalle({
 
       {others.length > 0 && (
         <section className="mt-12">
-          <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-fg">
+          <h2 className="mb-3 text-lg font-semibold tracking-tight text-fg-strong">
             Otras fuentes cubren esta historia
           </h2>
           <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-bg">

@@ -85,6 +85,35 @@ export function collapseClusters(rows: Resumen[]): Resumen[] {
   return out;
 }
 
+/** Medios que cubren cada historia, por cluster_id. Va aparte de la lista para
+ *  contarlos todos: al filtrar por una fuente, la lista solo trae esa. */
+export async function fetchFuentesPorHistoria(
+  rows: Resumen[]
+): Promise<Map<number, string[]>> {
+  const porHistoria = new Map<number, string[]>();
+  const ids = rows.flatMap((row) => row.cluster_id ?? []);
+  if (ids.length === 0) return porHistoria;
+
+  const { data, error } = await supabase
+    .from("resumenes")
+    .select("cluster_id, fuente")
+    .in("cluster_id", ids)
+    .not("fuente", "is", null)
+    .order("published_at", { ascending: false, nullsFirst: false });
+  if (error) {
+    // Es un dato añadido: sin él, la lista se sigue pudiendo leer.
+    console.error("No se pudieron leer las fuentes de cada historia:", error);
+    return porHistoria;
+  }
+  for (const { cluster_id, fuente } of data) {
+    const fuentes = porHistoria.get(cluster_id) ?? [];
+    if (!fuentes.includes(fuente)) {
+      porHistoria.set(cluster_id, [...fuentes, fuente]);
+    }
+  }
+  return porHistoria;
+}
+
 // React.cache deduplica las llamadas con los mismos argumentos en una
 // sola request. La página /noticia/[id] llama a fetchResumen tanto en
 // generateMetadata como en el render principal: sin cache son 2 queries
