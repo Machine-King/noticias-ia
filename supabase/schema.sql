@@ -167,8 +167,7 @@ $$;
 -- =====================================================================
 -- 6b. RPC para búsqueda semántica
 -- =====================================================================
--- La usan la web (búsqueda por significado, con filtros) y el scraper
--- (agrupar historias, sin filtros).
+-- La usa la web (búsqueda por significado, con filtros).
 --
 -- El CTE es MATERIALIZED a propósito: mide la distancia de todas las filas
 -- que pasan los filtros. Con el índice HNSW, Postgres tomaría primero los ~40
@@ -176,7 +175,7 @@ $$;
 -- quedaría casi sin resultados aunque hubiera decenas.
 
 -- Quita la versión anterior, sin filtros. Si conviven las dos, la API no sabe
--- cuál elegir y falla la llamada del scraper.
+-- cuál elegir cuando no se pone ninguno.
 drop function if exists public.match_resumenes(vector, int, float);
 
 create or replace function public.match_resumenes(

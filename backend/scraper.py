@@ -1,5 +1,5 @@
 """Pipeline completo: descubrir → extraer → LLM (tema+resumen+categoría+calidad)
-→ embedder → dedup → guardar → juzgar si es útil.
+→ embedder → guardar → agrupar por historia → juzgar si es útil.
 
 Idempotente por id_url. Pensado para tarea programada de Windows
 (`run_scraper.bat`) o GitHub Actions cron.
@@ -32,7 +32,7 @@ from db import (
     start_run,
     unjudged_items,
 )
-from dedup import find_cluster_id
+from dedup import group_recent
 from embeddings import embed
 from extract import detect_language, fetch_article, fetch_feed, fetch_transcript
 from judge import judge
@@ -326,7 +326,6 @@ class Pipeline:
                 vec = embed(seed)
                 if vec is not None:
                     item["embedding"] = vec
-                    item["cluster_id"] = find_cluster_id(vec, item.get("published_at"))
 
             ok = insert_resumen(item)
             if ok:
@@ -344,6 +343,17 @@ class Pipeline:
             log.exception("Fallo procesando %s", item.get("id_url"))
             self.failures += 1
             return False
+
+
+def group_stories() -> str | None:
+    """Junta las noticias recientes que cuentan lo mismo. Devuelve una nota si no
+    puede: ya están publicadas y se reintenta en la siguiente ejecución."""
+    try:
+        group_recent()
+    except Exception:
+        log.exception("Agrupación interrumpida")
+        return "sin agrupar"
+    return None
 
 
 def judge_pending() -> str | None:
@@ -438,6 +448,7 @@ def run(
             )
             break
 
+    group_note = group_stories() if do_embed else None
     judge_note = judge_pending()
 
     stats = {
@@ -455,8 +466,9 @@ def run(
         notas.append(f"sin leer: {', '.join(unread)}")
     if not remember:
         notas.append("sin memoria de descartados")
-    if judge_note:
-        notas.append(judge_note)
+    for note in (group_note, judge_note):
+        if note:
+            notas.append(note)
     if aborted_note:
         notas.append(aborted_note)
     if notas:

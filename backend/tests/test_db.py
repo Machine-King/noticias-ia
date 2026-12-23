@@ -84,3 +84,40 @@ def test_usefulness_waits_for_its_columns(monkeypatch):
     monkeypatch.setattr(db, "get_client", no_columns)
     assert db.unjudged_items("2026-12-16", 10) is None
     assert db.save_judgement(1, {"utilidad": "util"}) is False
+
+
+class TestJoinCluster:
+    @pytest.fixture
+    def updates(self, monkeypatch):
+        """Imita table().update().in_().execute() y apunta lo que se ejecuta."""
+        done = []
+
+        class Query:
+            def table(self, name):
+                return self
+
+            def update(self, values):
+                self.values = values
+                return self
+
+            def in_(self, column, ids):
+                self.where = (column, ids)
+                return self
+
+            def execute(self):
+                done.append((self.values, *self.where))
+
+        monkeypatch.setattr(db, "get_client", Query)
+        return done
+
+    def test_moves_the_texts_and_the_absorbed_groups(self, updates):
+        db.join_cluster(2, [7, 8], [5])
+        assert updates == [
+            ({"cluster_id": 2}, "id", [7, 8]),
+            ({"cluster_id": 2}, "cluster_id", [5]),
+        ]
+
+    def test_asks_nothing_when_a_list_is_empty(self, updates):
+        db.join_cluster(2, [7], [])
+        db.join_cluster(3, [], [5])
+        assert [where for _, *where in updates] == [["id", [7]], ["cluster_id", [5]]]

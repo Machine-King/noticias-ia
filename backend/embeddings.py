@@ -4,7 +4,7 @@ Modelo: `paraphrase-multilingual-MiniLM-L12-v2` (~470 MB).
 Dimensión: 384. Soporta español + inglés + 50 idiomas más.
 Se usa para:
 - Búsqueda semántica (frontend → RPC match_resumenes).
-- Detección de duplicados cross-fuente (backend, ver dedup.py).
+- Agrupación por historia (backend, ver dedup.py).
 """
 
 from __future__ import annotations

@@ -1,92 +1,137 @@
-"""Tests de la agrupación por historia, con un cliente de Supabase falso."""
+"""Tests de la agrupación por historia, con una base de datos en memoria."""
 
-from types import SimpleNamespace
+import json
 
+import numpy as np
 import pytest
 
 import dedup
 
-PUBLISHED = "2026-12-18T10:00:00+00:00"
 
+class FakeDb:
+    """Las filas de `resumenes` y los cambios que pide la agrupación."""
 
-class FakeClient:
-    """Imita rpc().execute() y table().update().eq().execute()."""
+    def __init__(self):
+        self.rows: list[dict] = []
+        self.calls: list[tuple[int, list[int], list[int]]] = []
 
-    def __init__(self, rows: list[dict]):
-        self.rows = rows
-        self.updates: list[tuple[int, dict]] = []
+    def recent_items(self, _since: str) -> list[dict]:
+        return self.rows
 
-    def rpc(self, _name: str, params: dict) -> "FakeClient":
-        self.found = self.rows[: params["match_count"]]
-        return self
+    def join_cluster(self, cluster_id: int, ids: list[int], absorbed: list[int]):
+        self.calls.append((cluster_id, sorted(ids), absorbed))
 
-    def table(self, _name: str) -> "FakeClient":
-        return self
-
-    def update(self, values: dict) -> "FakeClient":
-        self.values = values
-        return self
-
-    def eq(self, _column: str, value: int) -> "FakeClient":
-        self.updates.append((value, self.values))
-        self.found = []
-        return self
-
-    def execute(self) -> SimpleNamespace:
-        return SimpleNamespace(data=self.found)
+    def add(self, id, cosine, text, outlet=None, cluster_id=None):
+        """Añade una noticia. `cosine` es el parecido de su embedding con los de
+        las demás que lo tengan igual; con 0, va de otro tema."""
+        vector = np.zeros(20)
+        vector[0] = cosine**0.5
+        vector[len(self.rows) + 1] = (1 - cosine) ** 0.5
+        self.rows.append(
+            {
+                "id": id,
+                "titulo": text,
+                "resumen": text,
+                "fuente": outlet or f"Medio {id}",
+                "embedding": json.dumps(vector.tolist()),
+                "cluster_id": cluster_id,
+            }
+        )
 
 
 @pytest.fixture
-def client(monkeypatch):
-    fake = FakeClient([])
-    monkeypatch.setattr(dedup, "get_client", lambda: fake)
+def db(monkeypatch):
+    fake = FakeDb()
+    monkeypatch.setattr(dedup, "recent_items", fake.recent_items)
+    monkeypatch.setattr(dedup, "join_cluster", fake.join_cluster)
+    # Otras noticias de la semana: con ellas hay palabras corrientes y raras.
+    fake.add(901, 0, "Google cambia el buscador de su móvil para los menores")
+    fake.add(902, 0, "Meta abre un centro de datos en Texas con energía solar")
+    fake.add(903, 0, "Nvidia presenta el chip de la próxima generación de coches")
     return fake
 
 
-def row(id: int, published_at: str | None, cluster_id: int | None = None) -> dict:
-    return {"id": id, "published_at": published_at, "cluster_id": cluster_id}
+PROTON = "Proton lanza Translate, el traductor privado"
 
 
-def test_joins_the_group_of_a_recent_match(client):
-    client.rows = [row(5, "2026-12-16T08:00:00+00:00", cluster_id=3)]
-    assert dedup.find_cluster_id([0.1], PUBLISHED) == 3
-    assert client.updates == []
+def test_joins_the_same_story_from_two_outlets(db):
+    db.add(7, 0.8, PROTON)
+    db.add(5, 0.8, "Translate de Proton, un traductor privado para el navegador")
+    dedup.group_recent()
+    assert db.calls == [(5, [5, 7], [])]
 
 
-def test_starts_a_group_when_the_match_has_none(client):
-    client.rows = [row(5, "2026-12-16T08:00:00+00:00")]
-    assert dedup.find_cluster_id([0.1], PUBLISHED) == 5
-    assert client.updates == [(5, {"cluster_id": 5})]
+def test_same_topic_with_other_names_is_another_story(db):
+    db.add(5, 0.8, "Roban los datos de Renfe con un correo falso")
+    db.add(7, 0.8, "Un fallo de Booking expone las reservas de sus clientes")
+    dedup.group_recent()
+    assert db.calls == []
 
 
-def test_ignores_a_match_from_other_months(client):
-    client.rows = [row(5, "2026-10-21T08:00:00+00:00", cluster_id=3)]
-    assert dedup.find_cluster_id([0.1], PUBLISHED) is None
-    assert client.updates == []
+def test_same_names_in_another_topic_is_another_story(db):
+    db.add(5, 0.2, "OpenAI lanza Voyager para las empresas")
+    db.add(7, 0.2, "Voyager, la sonda de la NASA, cumple medio siglo")
+    dedup.group_recent()
+    assert db.calls == []
 
 
-def test_prefers_a_recent_match_over_a_closer_old_one(client):
-    client.rows = [
-        row(1, "2026-10-21T08:00:00+00:00", cluster_id=1),
-        row(9, "2026-12-17T08:00:00+00:00", cluster_id=8),
-    ]
-    assert dedup.find_cluster_id([0.1], PUBLISHED) == 8
+def test_a_new_text_joins_the_existing_group(db):
+    db.add(5, 0.8, PROTON, cluster_id=3)
+    db.add(6, 0.8, "Proton lanza Translate, su traductor privado", cluster_id=3)
+    db.add(8, 0.8, "Translate es el traductor privado que lanza Proton")
+    dedup.group_recent()
+    assert db.calls == [(3, [8], [])]
 
 
-@pytest.mark.parametrize(
-    ("published_at", "expected"),
-    [
-        ("2026-12-11T10:00:00Z", 3),
-        ("2026-12-11T09:59:59Z", None),
-        ("2026-12-25T10:00:00Z", 3),
-        (None, None),
-    ],
-)
-def test_limit_is_seven_days_each_way(client, published_at, expected):
-    client.rows = [row(5, published_at, cluster_id=3)]
-    assert dedup.find_cluster_id([0.1], PUBLISHED) == expected
+def test_two_groups_of_the_same_story_become_one(db):
+    db.add(5, 0.8, PROTON, cluster_id=5)
+    db.add(6, 0.8, "Proton lanza Translate, su traductor privado", cluster_id=2)
+    dedup.group_recent()
+    assert db.calls == [(2, [], [5])]
 
 
-def test_without_a_date_counts_from_today(client):
-    client.rows = [row(5, "2020-01-01T00:00:00+00:00", cluster_id=3)]
-    assert dedup.find_cluster_id([0.1]) is None
+def test_writes_nothing_when_groups_are_up_to_date(db):
+    db.add(5, 0.8, PROTON, cluster_id=5)
+    db.add(6, 0.8, "Proton lanza Translate, su traductor privado", cluster_id=5)
+    dedup.group_recent()
+    assert db.calls == []
+
+
+def test_groups_are_never_undone(db):
+    db.add(5, 0, "Roban los datos de Renfe con un correo falso", cluster_id=5)
+    db.add(7, 0, "Un fallo de Booking expone las reservas", cluster_id=5)
+    dedup.group_recent()
+    assert db.calls == []
+
+
+def test_one_outlet_needs_more_likeness_with_itself(db):
+    db.add(5, 0.8, "Meta lleva Muse a las gafas", outlet="TechCrunch")
+    db.add(7, 0.8, "Muse ya crea imágenes, anuncia Meta", outlet="TechCrunch")
+    same = dedup._similarity(db.rows)[3, 4]
+    db.rows[-1]["fuente"] = "The Verge"
+    assert dedup._similarity(db.rows)[3, 4] == pytest.approx(same + dedup.SAME_OUTLET)
+
+
+def test_versions_count_as_words(db):
+    db.add(5, 0.8, "Anthropic lanza Opus 5.6")
+    db.add(7, 0.8, "Anthropic estrena Opus 5.6")
+    db.add(8, 0.8, "Anthropic retira Opus 5.5")
+    similarity = dedup._similarity(db.rows)
+    assert similarity[3, 4] > similarity[3, 5]
+
+
+def test_a_text_between_two_stories_does_not_join_them():
+    # 0 y 1 cuentan una historia; 2 y 3, otra; 4 se parece a las dos.
+    similarity = np.full((5, 5), 0.5)
+    similarity[0, 1] = similarity[1, 0] = 1.4
+    similarity[2, 3] = similarity[3, 2] = 1.3
+    similarity[4, :2] = similarity[:2, 4] = 1.2
+    similarity[4, 2:4] = similarity[2:4, 4] = 1.1
+    assert dedup._merge([[0], [1], [2], [3], [4]], similarity) == [[0, 1, 4], [2, 3]]
+
+
+@pytest.mark.parametrize("kept", [0, 1])
+def test_a_week_with_almost_no_news(db, kept):
+    db.rows = db.rows[:kept]
+    dedup.group_recent()
+    assert db.calls == []

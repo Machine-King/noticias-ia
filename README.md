@@ -27,7 +27,7 @@ noticias-ia/
 │   ├── judge.py             # Groq: ¿le sirve a quien trabaja con IA?
 │   ├── votos.json           # 100 noticias marcadas a mano: el criterio de judge.py
 │   ├── embeddings.py        # sentence-transformers (local, ligero)
-│   ├── dedup.py             # cluster_id por cosine similarity
+│   ├── dedup.py             # junta las noticias que cuentan lo mismo
 │   ├── db.py                # cliente Supabase + scraper_runs + descartados
 │   ├── sources.py           # RSS + canales YouTube
 │   ├── healthcheck.py       # valida que todas las fuentes responden
@@ -78,8 +78,8 @@ noticias-ia/
         │   ├─ skip si relevante=false o quality=baja
         │   │                            (los skips definitivos van a `descartados`)
         │   ├─ MiniLM local           → embedding (384)
-        │   ├─ pgvector RPC           → cluster_id (si similar > 0.85)
         │   └─ insert
+        ├─ agrupar la última semana   # mismo tema y mismos nombres → cluster_id
         ├─ Groq: ¿es útil?            # lo que aún no tiene nota, hasta 40 por ejecución
         │   └─ votos + titular y arranque → nota de dos modelos → utilidad
         └─ Supabase: scraper_runs (stats)
@@ -144,7 +144,7 @@ requests/día y 200.000 tokens/día).
 python scraper.py --limit 2                        # 2 items por fuente (pruebas)
 python scraper.py --lang en,es                     # solo inglés y español
 python scraper.py --lang all                       # cualquier idioma (default)
-python scraper.py --no-embed                       # sin búsqueda semántica ni dedup
+python scraper.py --no-embed                       # sin búsqueda semántica ni agrupación
 ```
 
 **Free tier de Groq**: 30 reqs/min, 1.000 reqs/día, 8.000 tokens/min y
@@ -226,7 +226,7 @@ npm run dev     # http://localhost:3000
 - **Memoria de descartados**: lo rechazado tras leer el texto completo se guarda en la tabla `descartados` y no se vuelve a evaluar. Los fallos de Groq, los videos sin transcripción y las páginas casi vacías no se guardan: se reintentan. Si cambias el criterio del filtro, vacía la tabla con `delete from public.descartados;`.
 - **Control de utilidad**: cada noticia queda como `util`, `contexto` o `ruido` para quien trabaja con IA. El criterio son las 100 noticias marcadas a mano de `backend/votos.json`: dos modelos las leen como ejemplo y predicen si la nueva serviría (`judge.py`). Medido con votos que no habían visto, eran útiles 24 de las 25 con 90 o más de nota, pero también 5 de las 17 con menos de 50: vale para elegir lo que va arriba, no para esconder el resto. Si cambias los votos, vuelve a juzgar la última semana con `update public.resumenes set juicio = null where created_at > now() - interval '7 days';`.
 - **Categorización automática**: producto, investigación, regulación, negocios, tutorial, opinión.
-- **Agrupación por historia**: cuando 3 fuentes cubren la misma noticia, la home muestra solo la más reciente, con el nombre de las otras fuentes, y el detalle enlaza a cada una (`cluster_id` por similitud cosine ≥ 0.85).
+- **Agrupación por historia**: cuando varios medios cuentan la misma noticia, la home muestra solo la más reciente, con el nombre de los demás, y el detalle enlaza a cada uno. Al final de cada ejecución se comparan los textos de la última semana por tema (embeddings) y por las palabras que comparten (`dedup.py`). En dos semanas agrupadas a mano, junta 150 de las 166 parejas que cuentan lo mismo y se equivoca en 8.
 - **Portada**: abre con hasta cinco historias útiles de las últimas 48 h, una por tema y sin opinión. La primera es la que más medios han contado, si no viene de días atrás. Si no hay ninguna útil, abre la más contada de todas.
 - **Búsqueda híbrida**: primero, los textos con todas las palabras, en cualquier orden y sin mirar tildes; si no hay ninguno, los más parecidos por tema vía pgvector.
 - **Estado "ya leído"**: localStorage; en la lista, los titulares leídos salen en gris y con «Leído». A quien vuelve en menos de cuatro días le dice cuántas historias son nuevas desde su última visita, con un enlace a la línea donde acaban.

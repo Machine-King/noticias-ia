@@ -478,6 +478,35 @@ class TestUsefulness:
         assert run_env.saved["notas"] == "sin juzgar: 2"
 
 
+# ---------- Agrupación por historia ----------
+
+class TestGrouping:
+    @pytest.fixture
+    def run(self, run_env, monkeypatch):
+        monkeypatch.setattr(scraper, "embed", lambda text: [0.1])
+        return lambda: scraper.run(only="news")
+
+    def test_groups_once_everything_is_published(self, run_env, run, monkeypatch):
+        published = []
+        monkeypatch.setattr(
+            scraper, "group_recent", lambda: published.append(len(run_env.inserted))
+        )
+        assert run()["ok"] is True
+        assert published == [2]
+        assert "notas" not in run_env.saved
+
+    def test_failure_is_noted_but_does_not_fail_the_run(self, run_env, run, monkeypatch):
+        monkeypatch.setattr(scraper, "group_recent", _fail)
+        assert run()["ok"] is True
+        assert run_env.saved["insertados"] == 2
+        assert run_env.saved["notas"] == "sin agrupar"
+
+    def test_is_skipped_without_embeddings(self, run_env, monkeypatch):
+        monkeypatch.setattr(scraper, "group_recent", _fail)
+        scraper.run(do_embed=False, only="news")
+        assert "notas" not in run_env.saved
+
+
 # ---------- Fuentes caídas y código de salida ----------
 
 def _fail(*_args, **_kwargs):

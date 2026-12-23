@@ -11,7 +11,7 @@ const DAY = 24 * 3600 * 1000;
 
 // Un grupo puede juntar textos de meses distintos sobre un mismo tema. Solo
 // cuentan la misma historia los publicados con una semana de margen, como
-// LOOKBACK_DAYS en backend/dedup.py.
+// WINDOW en backend/dedup.py.
 const MISMA_HISTORIA = 7 * DAY;
 
 export type Filters = Filtros & {

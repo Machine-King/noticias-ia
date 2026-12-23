@@ -103,6 +103,36 @@ def insert_descartado(id_url: str, motivo: str) -> None:
         log.warning("No se pudo recordar el descarte de %s: %s", id_url, e)
 
 
+# ---------- historias ----------
+
+def recent_items(since: str) -> list[dict]:
+    """Devuelve lo publicado desde `since` que tiene embedding, para agruparlo."""
+    res = (
+        get_client()
+        .table("resumenes")
+        .select("id,titulo,resumen,fuente,embedding,cluster_id")
+        .gte("published_at", since)
+        .not_.is_("embedding", "null")
+        .order("published_at", desc=True)
+        .execute()
+    )
+    return res.data or []
+
+
+def join_cluster(cluster_id: int, ids: list[int], absorbed: list[int]) -> None:
+    """Pasa a `cluster_id` esas noticias y los grupos que absorbe. Los grupos van
+    enteros, porque pueden tener textos de hace más días."""
+    for column, values in (("id", ids), ("cluster_id", absorbed)):
+        if values:
+            (
+                get_client()
+                .table("resumenes")
+                .update({"cluster_id": cluster_id})
+                .in_(column, values)
+                .execute()
+            )
+
+
 # ---------- utilidad ----------
 
 def unjudged_items(since: str, limit: int) -> Optional[list[dict]]:
