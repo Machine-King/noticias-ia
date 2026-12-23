@@ -74,3 +74,13 @@ def test_existing_ids_does_not_hide_errors(client):
     del client.tables["resumenes"]
     with pytest.raises(RuntimeError):
         db.existing_ids(["a"])
+
+
+def test_usefulness_waits_for_its_columns(monkeypatch):
+    # Entre actualizar el código y ejecutar schema.sql, el scraper debe seguir.
+    def no_columns():
+        raise RuntimeError("column resumenes.utilidad does not exist")
+
+    monkeypatch.setattr(db, "get_client", no_columns)
+    assert db.unjudged_items("2026-12-16", 10) is None
+    assert db.save_judgement(1, {"utilidad": "util"}) is False

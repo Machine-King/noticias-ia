@@ -103,6 +103,42 @@ def insert_descartado(id_url: str, motivo: str) -> None:
         log.warning("No se pudo recordar el descarte de %s: %s", id_url, e)
 
 
+# ---------- utilidad ----------
+
+def unjudged_items(since: str, limit: int) -> Optional[list[dict]]:
+    """Devuelve lo publicado desde `since` que aún no se ha juzgado, lo más
+    nuevo primero.
+
+    None si no se puede consultar (por ejemplo, faltan las columnas). El
+    scraper puede seguir sin este control.
+    """
+    try:
+        res = (
+            get_client()
+            .table("resumenes")
+            .select("id,titulo,fuente,resumen,texto_original")
+            .is_("utilidad", "null")
+            .gte("created_at", since)
+            .order("created_at", desc=True)
+            .limit(limit)
+            .execute()
+        )
+        return res.data or []
+    except Exception as e:
+        log.warning("No se pudo leer `utilidad` (¿falta ejecutar schema.sql?): %s", e)
+        return None
+
+
+def save_judgement(item_id: int, verdict: dict) -> bool:
+    """Guarda si una noticia es útil. Si falla, se juzgará otra vez."""
+    try:
+        get_client().table("resumenes").update(verdict).eq("id", item_id).execute()
+        return True
+    except Exception as e:
+        log.warning("No se pudo guardar la utilidad de %s: %s", item_id, e)
+        return False
+
+
 # ---------- scraper_runs ----------
 
 def start_run() -> Optional[int]:

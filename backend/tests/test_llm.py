@@ -1,8 +1,11 @@
 """Tests del sanitizador del LLM (sin red, sin API key real)."""
 
 import os
+from types import SimpleNamespace
 
+import httpx
 import pytest
+from groq import RateLimitError
 
 import llm
 
@@ -321,3 +324,42 @@ class TestFallbackChain:
 
         assert calls == ["primary", "backup"]
 
+
+class TestAskJson:
+    """Para juzgar solo vale el modelo principal, y puede esperar a otro día."""
+
+    @pytest.fixture
+    def groq(self, monkeypatch):
+        """Cliente falso: guarda lo que se le pide y contesta `answer`."""
+        monkeypatch.delenv("GROQ_MODEL", raising=False)
+        fake = SimpleNamespace(sent=[], answer='{"noticias": []}')
+
+        def create(**request):
+            fake.sent.append(request)
+            if isinstance(fake.answer, Exception):
+                raise fake.answer
+            message = SimpleNamespace(content=fake.answer)
+            return SimpleNamespace(choices=[SimpleNamespace(message=message)])
+
+        completions = SimpleNamespace(create=create)
+        client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
+        monkeypatch.setattr(llm, "_get_client", lambda: client)
+        return fake
+
+    def test_asks_the_main_model_without_randomness(self, groq):
+        assert llm.ask_json("Preguntas", "Noticias", max_tokens=900) == {"noticias": []}
+        (request,) = groq.sent
+        assert request["model"] == DEFAULT_MODEL
+        assert request["temperature"] == 0
+        assert request["max_tokens"] == 900
+
+    def test_gives_up_instead_of_waiting_or_changing_model(self, groq, monkeypatch):
+        monkeypatch.setattr(llm.time, "sleep", lambda secs: pytest.fail("no debe esperar"))
+        groq.answer = RateLimitError(
+            "Please try again in 2m0s.",
+            response=httpx.Response(429, request=httpx.Request("POST", "https://x.com")),
+            body=None,
+        )
+        with pytest.raises(RateLimitExceeded):
+            llm.ask_json("Preguntas", "Noticias", max_tokens=900)
+        assert len(groq.sent) == 1

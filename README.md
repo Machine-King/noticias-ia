@@ -24,6 +24,7 @@ noticias-ia/
 │   ├── scraper.py           # Orquestador
 │   ├── extract.py           # trafilatura + transcript + langdetect
 │   ├── llm.py               # Groq: resumen + categoría + calidad (1 call)
+│   ├── judge.py             # Groq: ¿le sirve a quien trabaja con IA?
 │   ├── embeddings.py        # sentence-transformers (local, ligero)
 │   ├── dedup.py             # cluster_id por cosine similarity
 │   ├── db.py                # cliente Supabase + scraper_runs + descartados
@@ -78,6 +79,9 @@ noticias-ia/
         │   ├─ MiniLM local           → embedding (384)
         │   ├─ pgvector RPC           → cluster_id (si similar > 0.85)
         │   └─ insert
+        ├─ Groq: ¿es útil?            # lo que aún no tiene veredicto, hasta 36 por ejecución
+        │   ├─ título y resumen       → qué es, quién puede usarlo, si sirve para trabajar
+        │   └─ artículo de las que pasan → utilidad + para_que
         └─ Supabase: scraper_runs (stats)
 
 [Web] lee Supabase en cada visita; sitemap cada hora, /como-funciona cada día
@@ -220,6 +224,7 @@ npm run dev     # http://localhost:3000
 
 - **Filtro de tema**: solo se publica lo que trata de IA. Lo que ni la menciona se descarta sin coste; en el resto decide el LLM (`relevante`, criterio en `SYSTEM_PROMPT` de `llm.py`). Los descartes se cuentan en `scraper_runs.notas`, no como errores.
 - **Memoria de descartados**: lo rechazado tras leer el texto completo se guarda en la tabla `descartados` y no se vuelve a evaluar. Los fallos de Groq, los videos sin transcripción y las páginas casi vacías no se guardan: se reintentan. Si cambias el criterio del filtro, vacía la tabla con `delete from public.descartados;`.
+- **Control de utilidad**: cada noticia queda como `util`, `contexto` o `ruido` para quien trabaja con IA, programe o no. El modelo no opina: contesta hechos y copia la frase que los demuestra, el código comprueba que la frase está en el texto y una regla decide (`judge.py`). Lo que parece útil se comprueba otra vez con el artículo, y de ahí sale qué puede hacer el lector (`para_que`). De momento solo se guarda: no cambia ni la web ni la newsletter. Si cambias el criterio, vuelve a juzgar la última semana con `update public.resumenes set utilidad = null where created_at > now() - interval '7 days';`.
 - **Categorización automática**: producto, investigación, regulación, negocios, tutorial, opinión.
 - **Agrupación por historia**: cuando 3 fuentes cubren la misma noticia, la home muestra solo la más reciente, con el nombre de las otras fuentes, y el detalle enlaza a cada una (`cluster_id` por similitud cosine ≥ 0.85). Abre la portada la que más medios han contado en 48 h.
 - **Búsqueda híbrida**: primero, los textos con todas las palabras, en cualquier orden y sin mirar tildes; si no hay ninguno, los más parecidos por tema vía pgvector.

@@ -221,6 +221,25 @@ Idioma original detectado: {lang or "desconocido"}
     return _validate(data)
 
 
+def ask_json(system: str, user: str, *, max_tokens: int) -> dict:
+    """Pregunta solo al modelo principal, sin azar, y devuelve su JSON.
+
+    Es para lo que puede esperar a la próxima ejecución: sin modelos de
+    reserva, que aciertan menos al juzgar, y sin esperas largas.
+    """
+    content = _try_one_model(
+        os.environ.get("GROQ_MODEL", DEFAULT_MODEL),
+        [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ],
+        temperature=0,
+        max_tokens=max_tokens,
+        max_wait=90,
+    )
+    return json.loads(content)
+
+
 def _call_with_retries(*, model: str, messages: list) -> str:
     """Llama a Groq con cascada de modelos de fallback.
 
@@ -273,10 +292,17 @@ def _call_with_retries(*, model: str, messages: list) -> str:
     raise last_error or RuntimeError("all fallback models exhausted")
 
 
-def _try_one_model(model: str, messages: list) -> str:
+def _try_one_model(
+    model: str,
+    messages: list,
+    *,
+    temperature: float = 0.3,
+    max_tokens: int = 600,
+    max_wait: float = MAX_WAIT_SECS,
+) -> str:
     """Llamada con retries a UN modelo específico. Si el rate limit pide
-    >MAX_WAIT_SECS, levanta RateLimitExceeded (señal para el caller de
-    que pruebe otro modelo)."""
+    esperar más de `max_wait`, levanta RateLimitExceeded (señal para el
+    caller de que pruebe otro modelo)."""
     client = _get_client()
 
     def _do_call() -> str:
@@ -291,8 +317,8 @@ def _try_one_model(model: str, messages: list) -> str:
             model=model,
             messages=messages,
             response_format={"type": "json_object"},
-            temperature=0.3,
-            max_tokens=600,
+            temperature=temperature,
+            max_tokens=max_tokens,
             extra_body=extra_body or None,
         )
         return resp.choices[0].message.content or "{}"
@@ -302,7 +328,7 @@ def _try_one_model(model: str, messages: list) -> str:
             return _do_call()
         except RateLimitError as e:
             wait = _parse_retry_delay(e)
-            if wait is not None and wait > MAX_WAIT_SECS:
+            if wait is not None and wait > max_wait:
                 # Espera demasiado larga para este modelo: ceder al caller
                 # (que probará otro modelo del fallback).
                 raise RateLimitExceeded(wait, str(e)) from e

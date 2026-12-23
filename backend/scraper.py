@@ -1,5 +1,5 @@
 """Pipeline completo: descubrir → extraer → LLM (tema+resumen+categoría+calidad)
-→ embedder → dedup → guardar.
+→ embedder → dedup → guardar → juzgar si es útil.
 
 Idempotente por id_url. Pensado para tarea programada de Windows
 (`run_scraper.bat`) o GitHub Actions cron.
@@ -28,11 +28,14 @@ from db import (
     finish_run,
     insert_descartado,
     insert_resumen,
+    save_judgement,
     start_run,
+    unjudged_items,
 )
 from dedup import find_cluster_id
 from embeddings import embed
 from extract import detect_language, fetch_article, fetch_feed, fetch_transcript
+from judge import judge
 from llm import RateLimitExceeded
 from llm import process as llm_process
 from sources import RSS_FEEDS, YOUTUBE_CHANNELS, youtube_feed_url
@@ -47,6 +50,10 @@ MIN_WORDS_FINAL = 100
 
 # Con menos palabras, lo que trae un feed es un avance y no el artículo entero.
 MIN_WORDS_FEED = 300
+
+# Noticias que se juzgan como mucho en cada ejecución, para dejar cuota a los
+# resúmenes. Las que no caben esperan a la siguiente.
+MAX_JUDGED = 36
 
 
 def _setup_logging() -> None:
@@ -339,6 +346,33 @@ class Pipeline:
             return False
 
 
+def judge_pending() -> str | None:
+    """Juzga si son útiles las noticias recientes sin veredicto: las de esta
+    ejecución y las que quedaron pendientes. Devuelve una nota si falta alguna.
+
+    Eso no es un fallo: ya están publicadas y se reintenta en la siguiente.
+    """
+    since = datetime.now(tz=timezone.utc) - MAX_ITEM_AGE
+    items = unjudged_items(since.isoformat(), MAX_JUDGED)
+    if items is None:
+        return "sin control de utilidad"
+
+    judged, useful = 0, 0
+    try:
+        for item_id, verdict in judge(items):
+            if save_judgement(item_id, verdict):
+                judged += 1
+                useful += verdict["utilidad"] == "util"
+    except RateLimitExceeded as e:
+        log.warning("Sin cuota para juzgar más noticias (sugiere %.0fs)", e.wait_secs)
+    except Exception:
+        log.exception("Control de utilidad interrumpido")
+
+    pending = len(items) - judged
+    log.info("Utilidad: %d juzgadas, %d útiles, %d pendientes", judged, useful, pending)
+    return f"sin juzgar: {pending}" if pending else None
+
+
 def run(
     limit_per_source: int | None = None,
     allowed_langs: set[str] | None = None,
@@ -406,6 +440,8 @@ def run(
             )
             break
 
+    judge_note = judge_pending()
+
     stats = {
         "candidates": len(candidates),
         "nuevos": len(nuevos),
@@ -421,6 +457,8 @@ def run(
         notas.append(f"sin leer: {', '.join(unread)}")
     if not remember:
         notas.append("sin memoria de descartados")
+    if judge_note:
+        notas.append(judge_note)
     if aborted_note:
         notas.append(aborted_note)
     if notas:

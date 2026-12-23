@@ -247,13 +247,15 @@ def env(monkeypatch):
 
 @pytest.fixture
 def run_env(env, monkeypatch):
-    """Además, un feed con dos noticias y las tablas de control simuladas."""
+    """Además, un feed con dos noticias y las tablas de control simuladas,
+    sin nada pendiente de juzgar."""
     env.saved = {}
     env.discarded = set()
     monkeypatch.setattr(scraper, "RSS_FEEDS", [{"name": "X", "url": "u"}])
     monkeypatch.setattr(scraper, "discover_news", lambda feed: [_item(1), _item(2)])
     monkeypatch.setattr(scraper, "existing_ids", lambda ids: set())
     monkeypatch.setattr(scraper, "discarded_ids", lambda ids: env.discarded)
+    monkeypatch.setattr(scraper, "unjudged_items", lambda since, limit: [])
     monkeypatch.setattr(scraper, "start_run", lambda: 1)
     monkeypatch.setattr(scraper, "finish_run", lambda run_id, **s: env.saved.update(s))
     return env
@@ -423,6 +425,60 @@ class TestDiscardMemory:
         assert run_env.saved["insertados"] == 1
         assert run_env.remembered == {}
         assert "sin memoria de descartados" in run_env.saved["notas"]
+
+
+# ---------- Control de utilidad ----------
+
+class TestUsefulness:
+    """Las noticias ya están publicadas: si este control falla, la ejecución
+    sigue siendo buena y se anota lo que queda por juzgar."""
+
+    @pytest.fixture
+    def run(self, run_env, monkeypatch):
+        """Ejecuta el scraper con dos noticias pendientes de juzgar."""
+        run_env.judged = {}
+        monkeypatch.setattr(
+            scraper, "unjudged_items", lambda since, limit: [{"id": 1}, {"id": 2}]
+        )
+        monkeypatch.setattr(
+            scraper, "judge", lambda items: ((i["id"], {"utilidad": "util"}) for i in items)
+        )
+        monkeypatch.setattr(
+            scraper,
+            "save_judgement",
+            lambda item_id, verdict: run_env.judged.update({item_id: verdict}) or True,
+        )
+        return lambda: scraper.run(do_embed=False, only="news")
+
+    def test_verdicts_are_saved(self, run_env, run):
+        assert run()["ok"] is True
+        assert run_env.judged == {1: {"utilidad": "util"}, 2: {"utilidad": "util"}}
+        assert "notas" not in run_env.saved
+
+    def test_works_without_the_columns(self, run_env, run, monkeypatch):
+        # Entre actualizar el código y crear las columnas, todo sigue igual.
+        monkeypatch.setattr(scraper, "unjudged_items", lambda since, limit: None)
+        assert run()["ok"] is True
+        assert run_env.saved["insertados"] == 2
+        assert run_env.saved["notas"] == "sin control de utilidad"
+
+    @pytest.mark.parametrize(
+        "error", [scraper.RateLimitExceeded(3000), ValueError("respuesta rara")]
+    )
+    def test_interrupted_half_way(self, run_env, run, monkeypatch, error):
+        def interrupted(items):
+            yield items[0]["id"], {"utilidad": "ruido"}
+            raise error
+
+        monkeypatch.setattr(scraper, "judge", interrupted)
+        assert run()["ok"] is True
+        assert run_env.judged == {1: {"utilidad": "ruido"}}
+        assert run_env.saved["notas"] == "sin juzgar: 1"
+
+    def test_verdicts_that_cannot_be_saved(self, run_env, run, monkeypatch):
+        monkeypatch.setattr(scraper, "save_judgement", lambda *_: False)
+        assert run()["ok"] is True
+        assert run_env.saved["notas"] == "sin juzgar: 2"
 
 
 # ---------- Fuentes caídas y código de salida ----------

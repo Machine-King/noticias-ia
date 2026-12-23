@@ -24,6 +24,9 @@ create table if not exists public.resumenes (
     embedding     vector(384),                             -- multilingual MiniLM, dim 384
     cluster_id    bigint,                                  -- agrupa items que cubren la misma historia
     needs_review  boolean not null default false,          -- entidades del resumen no validadas en el original
+    utilidad      text check (utilidad in ('util', 'contexto', 'ruido')), -- para quien trabaja con IA; null: sin juzgar
+    para_que      text,                                    -- qué puede hacer el lector con ella, solo si es útil
+    juicio        jsonb,                                   -- respuestas del modelo que deciden `utilidad`
     published_at  timestamptz,
     created_at    timestamptz not null default now()
 );
@@ -253,3 +256,6 @@ alter table public.resumenes add column if not exists categoria text;
 alter table public.resumenes add column if not exists embedding vector(384);
 alter table public.resumenes add column if not exists cluster_id bigint;
 alter table public.resumenes add column if not exists needs_review boolean not null default false;
+alter table public.resumenes add column if not exists utilidad text check (utilidad in ('util', 'contexto', 'ruido'));
+alter table public.resumenes add column if not exists para_que text;
+alter table public.resumenes add column if not exists juicio jsonb;
