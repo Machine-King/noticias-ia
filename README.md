@@ -62,7 +62,7 @@ noticias-ia/
 ```
 [Scheduler]
    └─> scraper.py
-        ├─ feedparser                 # 8 RSS + 4 canales YT (todo en español)
+        ├─ feedparser                 # 17 RSS + 4 canales YT, para quien trabaja con IA
         ├─ Supabase: filter id_url ya en BD o en `descartados`
         ├─ for cada nuevo:
         │   ├─ trafilatura / transcript
@@ -241,7 +241,9 @@ python -m pytest tests/
 
 ## Editar fuentes
 
-Editas [`backend/sources.py`](backend/sources.py). Para añadir un canal de YouTube:
+Editas [`backend/sources.py`](backend/sources.py). Una fuente puede estar en otro idioma: el título y el resumen se publican en español. Si solo interesa una parte del feed, `tags` deja pasar las noticias con alguna de esas etiquetas.
+
+Para añadir un canal de YouTube:
 1. Abre el canal en el navegador.
 2. Ctrl+U → Ctrl+F → buscar `"channelId":"UC...` o `"externalId"`.
 3. Pega ese `UC...` en `channel_id`.

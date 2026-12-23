@@ -156,6 +156,41 @@ class TestPublicationDate:
         assert f"\nFecha de publicación: {expected}\n" in sent[-1]["content"]
 
 
+class TestSpanishTitle:
+    """La web está en español: los titulares en otros idiomas se traducen."""
+
+    @pytest.fixture
+    def ask(self, monkeypatch):
+        """Procesa un artículo en `lang` y devuelve (mensaje enviado, titulo)."""
+        def ask(lang, answer='{"titulo": "Título traducido", "resumen": "ok"}'):
+            sent = []
+
+            def fake_call(*, model, messages):
+                sent.extend(messages)
+                return answer
+
+            monkeypatch.setattr(llm, "_call_with_retries", fake_call)
+            out = process("Original title", "X", "Text", lang)
+            return sent[-1]["content"], out["titulo"]
+
+        return ask
+
+    def test_other_languages_are_translated(self, ask):
+        message, titulo = ask("en")
+        assert message.endswith(llm.SPANISH_TITLE)
+        assert titulo == "Título traducido"
+
+    @pytest.mark.parametrize("lang", ["es", None])
+    def test_spanish_keeps_its_prompt_and_title(self, ask, lang):
+        message, titulo = ask(lang)
+        assert message.endswith("--- FIN DEL TEXTO ---\n\nDevuelve solo el JSON.")
+        assert titulo == ""
+
+    @pytest.mark.parametrize("answer", ['{"resumen": "ok"}', '{"titulo": null}'])
+    def test_title_missing_in_the_answer(self, ask, answer):
+        assert ask("en", answer)[1] == ""
+
+
 class TestParseRetryDelay:
     """El mensaje del 429 de Groq trae el delay sugerido en formato
     "try again in 36m31.104s". Parseamos a segundos."""

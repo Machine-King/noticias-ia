@@ -100,6 +100,7 @@ class RateLimitExceeded(Exception):
 class LLMResult(TypedDict):
     fallo: bool  # sin respuesta válida: el resto de campos no es un veredicto
     relevante: bool
+    titulo: str  # traducido al español; vacío si el original ya lo está
     resumen: str
     categoria: str
     quality: str
@@ -162,6 +163,10 @@ Tu trabajo, en este orden:
 
 Responde SIEMPRE con un único objeto JSON con exactamente estas claves: relevante, resumen, categoria, quality, needs_review. Sin texto adicional ni markdown ni explicaciones."""
 
+# Cierre del mensaje cuando el original no está en español. Va aparte para que
+# los artículos en español se sigan pidiendo con el prompt de siempre.
+SPANISH_TITLE = """Devuelve solo el JSON, con una clave más: "titulo", el titular en español. Escríbelo como lo haría un periodista español: natural, sin gerundios ni calcos del inglés, en 16 palabras como mucho y con mayúscula solo al principio y en los nombres propios. Sé fiel al original y deja como están los nombres de productos, empresas y personas. Si el título original no deja claro de qué trata (por ejemplo, "Introducing X"), di quién lo hace y qué es, según el texto."""
+
 
 def process(
     titulo: str,
@@ -182,6 +187,7 @@ def process(
     propaga `RateLimitExceeded` para que el caller aborte el run.
     """
     fecha = published_at[:7] if published_at else "desconocida"
+    traducir = lang not in (None, "es")
     user_prompt = f"""Título: {titulo}
 Fuente: {fuente}
 Fecha de publicación: {fecha}
@@ -191,7 +197,7 @@ Idioma original detectado: {lang or "desconocido"}
 {texto[:MAX_INPUT_CHARS]}
 --- FIN DEL TEXTO ---
 
-Devuelve solo el JSON."""
+{SPANISH_TITLE if traducir else "Devuelve solo el JSON."}"""
 
     model = os.environ.get("GROQ_MODEL", DEFAULT_MODEL)
 
@@ -210,6 +216,8 @@ Devuelve solo el JSON."""
         log.exception("Error en LLM call (tras reintentos)")
         return _failed_result()
 
+    if not traducir:
+        data.pop("titulo", None)  # sin pedirlo, manda el título del medio
     return _validate(data)
 
 
@@ -321,6 +329,7 @@ def _validate(data: dict) -> LLMResult:
     # Solo un false explícito descarta. Si el modelo omite el campo,
     # preferimos publicar de más a quedarnos sin contenido en silencio.
     relevante = str(data.get("relevante", True)).strip().lower() not in ("false", "no")
+    titulo = str(data.get("titulo") or "").strip()
     resumen = (data.get("resumen") or "").strip()
     categoria = data.get("categoria") or ""
     if categoria not in CATEGORIAS:
@@ -341,6 +350,7 @@ def _validate(data: dict) -> LLMResult:
     return {
         "fallo": fallo,
         "relevante": relevante,
+        "titulo": titulo,
         "resumen": resumen,
         "categoria": categoria,
         "quality": quality,
@@ -352,6 +362,7 @@ def _failed_result() -> LLMResult:
     return {
         "fallo": True,
         "relevante": True,  # no lo sabemos: el fallo no es por el tema
+        "titulo": "",
         "resumen": "",
         "categoria": "negocios",
         "quality": "baja",

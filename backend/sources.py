@@ -2,7 +2,8 @@
 
 Para añadir una fuente nueva:
 
-- Portales: añade un dict a RSS_FEEDS con `name` y `url` del feed RSS.
+- Portales: añade un dict a RSS_FEEDS con `name` y `url` del feed RSS. Con
+  `tags`, solo entran las noticias que lleven alguna de esas etiquetas.
 
 - YouTube: añade un dict a YOUTUBE_CHANNELS con `name` y `channel_id`.
   Cómo conseguir el channel_id (formato `UC` + 22 caracteres):
@@ -12,7 +13,8 @@ Para añadir una fuente nueva:
   Tras añadir, ejecuta `python healthcheck.py` para validar.
 """
 
-# Portales y blogs en español sobre IA y tecnología (feeds RSS).
+# Portales y blogs sobre IA y tecnología (feeds RSS). La web va dirigida a quien
+# trabaja con IA. Lo que no está en español se titula y se resume en español.
 RSS_FEEDS: list[dict] = [
     # Medios dedicados a IA.
     {
@@ -26,6 +28,14 @@ RSS_FEEDS: list[dict] = [
     {
         "name": "WWWhat's new IA",
         "url": "https://wwwhatsnew.com/category/inteligencia-artificial/feed/",
+    },
+    {
+        "name": "Hipertextual IA",
+        "url": "https://hipertextual.com/inteligencia-artificial/feed",
+    },
+    {
+        "name": "Marketing4eCommerce IA",
+        "url": "https://marketing4ecommerce.net/tag/inteligencia-artificial/feed/",
     },
     # Tecnología general con cobertura habitual de IA.
     {
@@ -47,6 +57,38 @@ RSS_FEEDS: list[dict] = [
     {
         "name": "ABC Tecnología",
         "url": "https://www.abc.es/rss/feeds/abc_tecnologia.xml",
+    },
+    # Novedades contadas por quien hace las herramientas (en inglés).
+    {
+        "name": "Claude (Anthropic)",
+        "url": "https://claude.com/blog/rss.xml",
+    },
+    {
+        "name": "OpenAI",
+        "url": "https://openai.com/news/rss.xml",
+        # Lo demás son sobre todo casos de clientes y notas de empresa.
+        "tags": ["Product", "Release"],
+    },
+    {
+        "name": "Google Gemini",
+        "url": "https://blog.google/products/gemini/rss/",
+    },
+    {
+        "name": "Mistral AI",
+        "url": "https://mistral.ai/rss.xml",
+    },
+    # Uso de la IA en el trabajo, programando o no (en inglés).
+    {
+        "name": "GitHub Blog IA",
+        "url": "https://github.blog/ai-and-ml/feed/",
+    },
+    {
+        "name": "InfoQ IA",
+        "url": "https://feed.infoq.com/ai-ml-data-eng/",
+    },
+    {
+        "name": "One Useful Thing",
+        "url": "https://www.oneusefulthing.org/feed",
     },
 ]
 

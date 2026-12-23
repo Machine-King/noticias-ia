@@ -215,6 +215,7 @@ def env(monkeypatch):
         llm={
             "fallo": False,
             "relevante": True,
+            "titulo": "",
             "resumen": "Un resumen.",
             "categoria": "producto",
             "quality": "ok",
@@ -256,6 +257,58 @@ def run_env(env, monkeypatch):
     monkeypatch.setattr(scraper, "start_run", lambda: 1)
     monkeypatch.setattr(scraper, "finish_run", lambda run_id, **s: env.saved.update(s))
     return env
+
+
+# ---------- discover_news ----------
+
+class TestSourceTags:
+    @pytest.fixture
+    def titles(self, monkeypatch):
+        """Títulos que deja pasar una fuente con la configuración dada."""
+        entries = [
+            {"title": "Lanzamiento", "link": "https://x.com/1", "tags": [{"term": "Product"}]},
+            {"title": "Cliente", "link": "https://x.com/2", "tags": [{"term": "Startup"}]},
+            {"title": "Sin etiqueta", "link": "https://x.com/3"},
+        ]
+        monkeypatch.setattr(
+            scraper, "fetch_feed", lambda url: SimpleNamespace(entries=entries)
+        )
+        return lambda **config: [
+            item["titulo"]
+            for item in scraper.discover_news({"name": "X", "url": "u", **config})
+        ]
+
+    def test_only_the_chosen_tags(self, titles):
+        assert titles(tags=["Product", "Release"]) == ["Lanzamiento"]
+
+    def test_everything_without_tags(self, titles):
+        assert titles() == ["Lanzamiento", "Cliente", "Sin etiqueta"]
+
+
+class TestFeedArticle:
+    @pytest.mark.parametrize("words,complete", [(300, True), (299, False)])
+    def test_a_teaser_is_not_an_article(self, words, complete):
+        entry = {"content": [{"value": "<p>" + "IA " * words + "</p>"}]}
+        assert bool(scraper.feed_article(entry)) is complete
+
+    def test_feed_without_content(self):
+        assert scraper.feed_article({}) == ""
+
+    def test_replaces_a_page_that_cannot_be_read(self, env):
+        env.texts["https://x.com/1"] = ""
+        assert env.pipe.process({**_item(), "_feed_text": AI_TEXT})
+        assert "_feed_text" not in env.inserted[0]
+
+
+class TestSpanishTitle:
+    def test_translated_title_is_published(self, env):
+        env.llm["titulo"] = "Título traducido"
+        assert env.pipe.process(_item())
+        assert env.inserted[0]["titulo"] == "Título traducido"
+
+    def test_original_title_without_translation(self, env):
+        assert env.pipe.process(_item())
+        assert env.inserted[0]["titulo"] == "Título"
 
 
 class TestTopicFilter:

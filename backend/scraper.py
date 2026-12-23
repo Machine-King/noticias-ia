@@ -45,6 +45,9 @@ MAX_ITEM_AGE = timedelta(days=7)
 # antibot en vez del artículo: no basta para descartarlo para siempre.
 MIN_WORDS_FINAL = 100
 
+# Con menos palabras, lo que trae un feed es un avance y no el artículo entero.
+MIN_WORDS_FEED = 300
+
 
 def _setup_logging() -> None:
     """Logging a consola y a fichero rotatorio (5 MB × 5 backups).
@@ -156,11 +159,20 @@ def find_image(entry) -> str | None:
     return None
 
 
+def feed_article(entry) -> str:
+    """Texto del artículo, si el feed lo trae entero."""
+    text = clean_text((entry.get("content") or [{}])[0].get("value"))
+    return text if len(text.split()) >= MIN_WORDS_FEED else ""
+
+
 def discover_news(feed: dict) -> Iterable[dict]:
+    tags = set(feed.get("tags", ()))
     for entry in fetch_feed(feed["url"]).entries:
         url = entry.get("link")
         title = entry.get("title")
         if not url or not title:
+            continue
+        if tags and tags.isdisjoint(t.get("term") for t in entry.get("tags", [])):
             continue
         published_at = parse_published(entry)
         if not is_recent(published_at):
@@ -174,6 +186,7 @@ def discover_news(feed: dict) -> Iterable[dict]:
             "autor": entry.get("author"),
             "imagen_url": find_image(entry),
             "published_at": published_at,
+            "_feed_text": feed_article(entry),
         }
 
 
@@ -241,10 +254,14 @@ class Pipeline:
     def process(self, item: dict) -> bool:
         video_id = item.pop("_video_id", None)
         description = item.pop("_description", "") or ""
+        feed_text = item.pop("_feed_text", "")
         only_description = False
         try:
             if item["tipo"] == "noticia":
                 raw, og_image = fetch_article(item["id_url"])
+                # Hay medios que cierran su web a los robots, pero publican el
+                # artículo entero en el feed.
+                raw = raw or feed_text
                 if not item.get("imagen_url") and og_image:
                     item["imagen_url"] = og_image
             else:
@@ -291,6 +308,7 @@ class Pipeline:
             if llm_out["quality"] == "baja" or not llm_out["resumen"]:
                 return self._discard(item, "calidad", final)
 
+            item["titulo"] = llm_out["titulo"] or item["titulo"]
             item["resumen"] = llm_out["resumen"]
             item["categoria"] = llm_out["categoria"]
             item["needs_review"] = llm_out["needs_review"]
