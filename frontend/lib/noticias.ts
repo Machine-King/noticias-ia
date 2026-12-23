@@ -1,0 +1,91 @@
+/** Tipos y nombres de las noticias. Van aparte del cliente de Supabase para que
+ *  los componentes que los usan no lo carguen en el navegador. */
+
+export type Tipo = "noticia" | "video";
+
+export type Categoria =
+  | "producto"
+  | "investigacion"
+  | "regulacion"
+  | "negocios"
+  | "tutorial"
+  | "opinion";
+
+export const CATEGORIA_LABEL: Record<Categoria, string> = {
+  producto: "Producto",
+  investigacion: "Investigación",
+  regulacion: "Regulación",
+  negocios: "Negocios",
+  tutorial: "Tutorial",
+  opinion: "Opinión",
+};
+
+export const CATEGORIAS = Object.keys(CATEGORIA_LABEL) as Categoria[];
+
+export type Resumen = {
+  id: number;
+  tipo: Tipo;
+  id_url: string;
+  url_canonica: string | null;
+  titulo: string;
+  resumen: string;
+  fuente: string | null;
+  autor: string | null;
+  imagen_url: string | null;
+  categoria: Categoria | null;
+  lang: string | null;
+  cluster_id: number | null;
+  needs_review: boolean;
+  published_at: string | null;
+  created_at: string;
+};
+
+/** Lo que se enseña de otro texto sobre la misma historia. */
+export type Cobertura = {
+  id: number;
+  titulo: string;
+  fuente: string;
+  published_at: string;
+};
+
+/** Filtros de la lista, tal como van en la dirección. */
+export type Filtros = {
+  tipo?: Tipo;
+  fuente?: string;
+  categoria?: Categoria;
+  q?: string;
+};
+
+/** Historias en cada página de la lista. */
+export const POR_PAGINA = 24;
+
+export function listHref(filtros: Filtros, page = 1): string {
+  const params = new URLSearchParams();
+  for (const [clave, valor] of Object.entries(filtros)) {
+    if (valor) params.set(clave, valor);
+  }
+  if (page > 1) params.set("page", String(page));
+  const qs = params.toString();
+  return qs ? `/?${qs}` : "/";
+}
+
+// Es el nombre de un canal, pero a secas se lee como un tema.
+const NOMBRE_FUENTE: Record<string, string> = {
+  "Inteligencia Artificial": "Inteligencia Artificial (YouTube)",
+};
+
+export function nombreFuente(fuente: string): string {
+  return NOMBRE_FUENTE[fuente] ?? fuente;
+}
+
+/** Quién firma el original, si dice algo que no diga ya la fuente. Muchos medios
+ *  ponen ahí su nombre: «(abc)», «Redacción de Genbeta», «EFE EFE». */
+export function autorVisible({ autor, fuente }: Resumen): string | null {
+  const nombre = autor
+    ?.replace(/\s*,\s*/g, ", ")
+    .replace(/\b(\S+) \1\b/g, "$1")
+    .trim();
+  if (!nombre || /^\(.*\)$|agencias|redacción/i.test(nombre)) return null;
+  const medio = fuente?.toLowerCase().match(/\p{L}{3,}/u)?.[0];
+  return medio && nombre.toLowerCase().includes(medio) ? null : nombre;
+}

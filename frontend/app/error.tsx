@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 
-export default function GlobalError({
+import { RESPONSABLE } from "@/lib/site";
+
+export default function ErrorPage({
   error,
 }: {
   error: Error & { digest?: string };
@@ -11,41 +13,42 @@ export default function GlobalError({
 
   useEffect(() => {
     console.error("App error:", error);
+    document.title = "No ha cargado · Noticias IA";
   }, [error]);
 
   // No usamos el reset() de Next: vuelve a pintar la respuesta que ya falló,
-  // sin pedir nada al servidor. La recarga, además, reaplica el tema oscuro.
+  // sin pedir nada al servidor.
   function retry() {
     setRetrying(true);
     window.location.reload();
   }
 
   return (
-    <div className="mx-auto max-w-md py-24 text-center">
-      <h1 className="mb-2 text-3xl font-bold tracking-tight text-fg-strong">
-        Ha pasado algo
+    <div className="mx-auto max-w-md py-16 text-center sm:py-24">
+      <h1 className="mb-3 text-balance text-3xl font-bold tracking-tight text-fg-strong">
+        No hemos podido cargar esta página
       </h1>
-      <p className="mb-8 text-muted-fg">
-        Hemos tenido un error cargando esta sección. Si el problema persiste,
-        prueba de nuevo en unos minutos.
+      <p className="mb-8 text-pretty text-fg-soft">
+        El fallo es nuestro y suele ser pasajero. Prueba otra vez en un momento.
       </p>
-      <div className="flex justify-center gap-3">
-        <button
-          onClick={retry}
-          className="rounded-lg bg-fg-strong px-5 py-2.5 text-sm font-medium text-bg transition hover:bg-fg-strong/90"
-        >
+      <div className="flex flex-wrap justify-center gap-3">
+        <button onClick={retry} className="btn btn-primary">
           {retrying ? "Reintentando…" : "Reintentar"}
         </button>
-        <a
-          href="/"
-          className="rounded-lg border border-border bg-bg px-5 py-2.5 text-sm font-medium text-fg-soft hover:border-muted-fg/30 hover:bg-muted"
-        >
-          Volver al inicio
+        <a href="/" className="btn btn-secondary">
+          Ver lo último
         </a>
       </div>
       {error.digest && (
-        <p className="mt-6 font-mono text-xs text-muted-fg">
-          Error ref: {error.digest}
+        <p className="mt-8 text-sm text-muted-fg">
+          Si sigue igual,{" "}
+          <a
+            href={`mailto:${RESPONSABLE.email}?subject=Error%20${error.digest}`}
+            className="link text-fg-soft"
+          >
+            avísanos
+          </a>{" "}
+          con este código: {error.digest}
         </p>
       )}
     </div>

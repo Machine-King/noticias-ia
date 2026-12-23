@@ -38,7 +38,6 @@ export function markRead(id: number): void {
   save(ids);
 }
 
-export function clearRead(): void {
-  if (typeof window === "undefined") return;
-  window.localStorage.removeItem(KEY);
+export function markUnread(id: number): void {
+  save(load().filter((x) => x !== id));
 }

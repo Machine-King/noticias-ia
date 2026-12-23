@@ -1,44 +1,79 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
 import { Filters } from "@/components/Filters";
-import { NewsCard } from "@/components/NewsCard";
+import { CloseIcon } from "@/components/icons";
+import { ListLink, RetryButton } from "@/components/ListLink";
+import { ListStatus } from "@/components/ListStatus";
+import { NewsList, type Dia, type Noticia } from "@/components/NewsList";
 import { Pagination } from "@/components/Pagination";
+import { formatDay, formatRelativeDate } from "@/lib/format";
+import {
+  CATEGORIA_LABEL,
+  CATEGORIAS,
+  listHref,
+  nombreFuente,
+  POR_PAGINA,
+  type Filtros,
+} from "@/lib/noticias";
+import { contarOpciones } from "@/lib/opciones";
 import {
   collapseClusters,
-  fetchFuentes,
-  fetchFuentesPorHistoria,
+  fetchCatalogo,
+  fetchCoberturas,
+  fetchEntradas,
   fetchResumenes,
 } from "@/lib/queries";
 import { searchSemanticServer } from "@/lib/semantic";
 
-export const revalidate = 300;
+type SearchParams = Record<string, string | string[] | undefined>;
 
-type SearchParams = {
-  tipo?: string;
-  fuente?: string;
-  categoria?: string;
-  q?: string;
-  page?: string;
-};
+const TIPO_LABEL = { noticia: "Noticias", video: "Videos" };
 
-const VALID_CATEGORIAS = new Set([
-  "producto",
-  "investigacion",
-  "regulacion",
-  "negocios",
-  "tutorial",
-  "opinion",
-]);
+function leer(searchParams: SearchParams): { filtros: Filtros; page: number } {
+  // Un parámetro repetido llega como lista: vale el primero.
+  const uno = (clave: string) => [searchParams[clave]].flat()[0]?.trim();
+  const tipo = uno("tipo");
+  const categoria = uno("categoria");
+  return {
+    filtros: {
+      tipo: tipo === "video" || tipo === "noticia" ? tipo : undefined,
+      fuente: uno("fuente") || undefined,
+      categoria: CATEGORIAS.find((c) => c === categoria),
+      q: uno("q") || undefined,
+    },
+    page: Math.max(1, parseInt(uno("page") ?? "1", 10) || 1),
+  };
+}
+
+/** Los filtros puestos, con su nombre para quien lee. */
+function describir({ tipo, fuente, categoria, q }: Filtros) {
+  const nombres: [keyof Filtros, string | undefined][] = [
+    ["q", q && `“${q}”`],
+    ["tipo", tipo && TIPO_LABEL[tipo]],
+    ["categoria", categoria && CATEGORIA_LABEL[categoria]],
+    ["fuente", fuente && nombreFuente(fuente)],
+  ];
+  return nombres.flatMap(([clave, nombre]) => (nombre ? { clave, nombre } : []));
+}
 
 export function generateMetadata({
-  searchParams: { page, ...filtros },
+  searchParams,
 }: {
   searchParams: SearchParams;
 }): Metadata {
-  // Las páginas 2, 3… traen otras noticias: sin canonical, cada una cuenta por
-  // sí misma. Los filtros y las búsquedas son vistas de la portada.
-  if (Number(page) > 1 && Object.keys(filtros).length === 0) return {};
-  return { alternates: { canonical: "/" } };
+  const { filtros, page } = leer(searchParams);
+  const puestos = describir(filtros).map((f) => f.nombre);
+  const title = [...puestos, page > 1 && `Página ${page}`]
+    .filter(Boolean)
+    .join(" · ");
+  return {
+    // La plantilla de layout.tsx no vale aquí: es de la misma carpeta.
+    ...(title && { title: `${title} · Noticias IA` }),
+    // Las páginas 2, 3… traen otras noticias: sin canonical, cada una cuenta por
+    // sí misma. Los filtros y las búsquedas son vistas de la portada.
+    ...((page === 1 || puestos.length > 0) && { alternates: { canonical: "/" } }),
+  };
 }
 
 export default async function HomePage({
@@ -46,64 +81,42 @@ export default async function HomePage({
 }: {
   searchParams: SearchParams;
 }) {
-  const tipo =
-    searchParams.tipo === "video" || searchParams.tipo === "noticia"
-      ? searchParams.tipo
-      : undefined;
-  const fuente = searchParams.fuente || undefined;
-  const categoria =
-    searchParams.categoria && VALID_CATEGORIAS.has(searchParams.categoria)
-      ? (searchParams.categoria as
-          | "producto"
-          | "investigacion"
-          | "regulacion"
-          | "negocios"
-          | "tutorial"
-          | "opinion")
-      : undefined;
-  const q = searchParams.q || undefined;
-  const page = Math.max(1, parseInt(searchParams.page ?? "1", 10) || 1);
-  const pageSize = 24;
+  const { filtros, page } = leer(searchParams);
+  const { q } = filtros;
 
-  const [{ rows, count }, fuentes] = await Promise.all([
-    fetchResumenes({
-      tipo,
-      fuente,
-      categoria,
-      q,
-      page,
-      pageSize,
-      groupClusters: true,
+  const [lista, catalogo, entradas] = await Promise.all([
+    fetchResumenes({ ...filtros, page, pageSize: POR_PAGINA }).catch((err) => {
+      // Se avisa en el sitio de la lista, sin perder el buscador ni los filtros.
+      console.error("No se pudo leer la lista:", err);
+      return null;
     }),
-    fetchFuentes(),
+    fetchCatalogo(),
+    q ? null : fetchEntradas(filtros),
   ]);
 
-  // Si la búsqueda textual no devuelve nada, hacemos fallback semántico.
-  let semantic: typeof rows = [];
-  let semanticUsed = false;
-  if (q && rows.length === 0 && page === 1) {
-    const sem = await searchSemanticServer(q, pageSize, {
-      tipo,
-      fuente,
-      categoria,
-    });
-    semantic = collapseClusters(sem);
-    semanticUsed = semantic.length > 0;
+  // Una página que ya no existe: a la última que hay.
+  if (lista?.rows.length === 0 && page > 1) {
+    const { count } = await fetchResumenes({ ...filtros, pageSize: 1 });
+    redirect(listHref(filtros, Math.ceil(count / POR_PAGINA)));
   }
 
-  const display = semanticUsed ? semantic : rows;
-  const fuentesPorHistoria = await fetchFuentesPorHistoria(display);
-
-  let estado: string;
-  if (semanticUsed) {
-    estado = `Sin coincidencias exactas para “${q}”. Esto es lo más parecido por tema.`;
-  } else if (count === 0 && page > 1) {
-    estado = "No hay más resultados.";
-  } else {
-    const unidad = q ? "resultado" : tipo ?? "historia";
-    estado = `${count} ${unidad}${count === 1 ? "" : "s"}`;
-    if (q) estado += ` para “${q}”`;
+  let rows = lista?.rows ?? [];
+  // Si nada contiene lo buscado, se enseña lo más parecido por tema.
+  let parecidas = false;
+  if (lista && q && rows.length === 0) {
+    rows = collapseClusters(await searchSemanticServer(q, POR_PAGINA, filtros));
+    parecidas = rows.length > 0;
   }
+
+  const coberturas = await fetchCoberturas(rows);
+  const noticias: Noticia[] = rows.map((item, i) => ({
+    item,
+    otras: coberturas.get(item.id),
+    puesto: (page - 1) * POR_PAGINA + i,
+  }));
+  const enPortada = page === 1 && describir(filtros).length === 0;
+  const lead = enPortada ? elegirPrincipal(noticias) : undefined;
+  const resto = noticias.filter((n) => n !== lead);
 
   return (
     <>
@@ -111,60 +124,191 @@ export default async function HomePage({
         <h1 className="text-2xl font-bold tracking-tight text-fg-strong sm:text-3xl">
           Lo último en IA generativa
         </h1>
-        <p className="text-sm text-muted-fg">
-          Resúmenes automáticos de noticias y videos de las principales
-          fuentes, agrupados por historia.
-        </p>
+        {page === 1 && (
+          <p className="text-pretty text-sm text-muted-fg">
+            Resúmenes automáticos de noticias y videos de las principales
+            fuentes, agrupados por historia.{" "}
+            <a href="/como-funciona" className="link text-fg-soft">
+              Cómo funciona
+            </a>
+          </p>
+        )}
       </section>
 
       <Filters
-        fuentes={fuentes}
-        active={{ tipo, fuente, categoria, q }}
-        estado={estado}
+        opciones={contarOpciones(catalogo.filas, filtros)}
+        active={filtros}
+        estado={
+          !lista ? (
+            "La lista no ha cargado."
+          ) : q ? (
+            contarResultados(q, lista.count, parecidas ? rows.length : 0)
+          ) : (
+            <ListStatus
+              total={lista.count}
+              actualizado={formatRelativeDate(catalogo.actualizado)}
+              entradas={entradas}
+              filtros={filtros}
+              page={page}
+            />
+          )
+        }
       >
-        {display.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border bg-muted p-12 text-center text-fg-soft">
-            {q && (tipo || fuente || categoria) ? (
-              <>
-                No hay resultados para <b>“{q}”</b> con estos filtros.{" "}
-                <a
-                  href={`/?q=${encodeURIComponent(q)}`}
-                  className="font-medium text-fg-strong underline underline-offset-2"
-                >
-                  Buscar en todo
-                </a>
-              </>
-            ) : (
-              "No hay resultados."
-            )}
-          </div>
+        {parecidas && <SinCoincidencias filtros={filtros} />}
+
+        {!lista ? (
+          <Aviso titulo="No hemos podido cargar las noticias">
+            <p>Suele ser algo pasajero. Prueba otra vez en un momento.</p>
+            <RetryButton />
+          </Aviso>
+        ) : rows.length === 0 ? (
+          <SinResultados filtros={filtros} />
         ) : (
-          <ul role="list" className="border-b border-border">
-            {display.map((item, idx) => (
-              <NewsCard
-                key={item.id}
-                item={item}
-                fuentes={
-                  item.cluster_id == null
-                    ? undefined
-                    : fuentesPorHistoria.get(item.cluster_id)
-                }
-                // Las primeras se ven al abrir; el resto carga lazy.
-                priority={idx < 5}
-              />
-            ))}
-          </ul>
+          <NewsList
+            lead={lead}
+            dias={
+              parecidas
+                ? [{ rotulo: "Historias de temas parecidos", noticias: resto }]
+                : agruparPorDia(resto)
+            }
+            q={q}
+            page={page}
+            entradas={entradas}
+          />
         )}
 
-        {!semanticUsed && (
+        {lista && !parecidas && (
           <Pagination
             page={page}
-            pageSize={pageSize}
-            total={count}
-            searchParams={searchParams}
+            totalPages={Math.ceil(lista.count / POR_PAGINA)}
+            filtros={filtros}
           />
         )}
       </Filters>
     </>
+  );
+}
+
+/** «1 resultado para “chatgpt”», «0 resultados para “xyz” · 14 de temas parecidos» */
+function contarResultados(q: string, total: number, parecidas: number): string {
+  const texto = `${total.toLocaleString("es-ES")} resultado${total === 1 ? "" : "s"} para “${q}”`;
+  return parecidas ? `${texto} · ${parecidas} de temas parecidos` : texto;
+}
+
+/** La historia que más medios han contado en los dos últimos días. Tienen que ser
+ *  la mayoría de los que la cuentan: si no, es de hace días y solo la trae arriba
+ *  un texto suelto. Sin ninguna así, la portada no destaca nada. */
+function elegirPrincipal(noticias: Noticia[]): Required<Noticia> | undefined {
+  const desde = Date.now() - 48 * 3600 * 1000;
+  let elegida: Required<Noticia> | undefined;
+  let max = 0;
+  for (const noticia of noticias) {
+    const { item, otras } = noticia;
+    if (!otras || item.needs_review) continue;
+    const textos = [item, ...otras];
+    const recientes = textos.filter((t) => Date.parse(t.published_at!) >= desde).length;
+    if (recientes > max && recientes > textos.length / 2) {
+      elegida = noticia as Required<Noticia>;
+      max = recientes;
+    }
+  }
+  return elegida;
+}
+
+function agruparPorDia(noticias: Noticia[]): Dia[] {
+  const dias = new Map<string, Noticia[]>();
+  for (const noticia of noticias) {
+    const { published_at } = noticia.item;
+    const rotulo = published_at ? formatDay(published_at) : "Sin fecha";
+    dias.set(rotulo, [...(dias.get(rotulo) ?? []), noticia]);
+  }
+  // Con menos de dos noticias por día habría casi tantos rótulos como noticias.
+  if (noticias.length < dias.size * 2) return [{ noticias }];
+  return [...dias].map(([rotulo, noticias]) => ({ rotulo, noticias }));
+}
+
+/** Encima de las historias parecidas, para que no pasen por resultados. */
+function SinCoincidencias({ filtros }: { filtros: Filtros }) {
+  const { q } = filtros;
+  const hayMas = describir(filtros).length > 1;
+  return (
+    <Aviso
+      titulo={`${hayMas ? "Con estos filtros, nada" : "Nada"} contiene “${q}”`}
+      breve
+    >
+      <p className="max-w-[55ch] text-pretty">
+        Prueba con otras palabras. Las historias de abajo solo se parecen por el
+        tema y pueden hablar de otra cosa.
+      </p>
+      {hayMas && (
+        <ListLink href={listHref({ q })} className="btn btn-secondary mt-2">
+          Buscar sin filtros
+        </ListLink>
+      )}
+    </Aviso>
+  );
+}
+
+function SinResultados({ filtros }: { filtros: Filtros }) {
+  const puestos = describir(filtros);
+
+  // Con un solo filtro, quitarlo es volver a verlo todo.
+  if (puestos.length === 1) {
+    return (
+      <Aviso titulo={`No hay nada sobre ${puestos[0].nombre}`}>
+        <p>
+          {filtros.q
+            ? "Tampoco hemos encontrado historias parecidas. Prueba con otras palabras."
+            : "Todavía no hemos publicado ninguna historia."}
+        </p>
+        <ListLink href="/" className="btn btn-secondary">
+          Ver todas las historias
+        </ListLink>
+      </Aviso>
+    );
+  }
+
+  return (
+    <Aviso titulo="No hay nada con todos estos filtros">
+      <p>Quita alguno para ver más historias:</p>
+      <ul role="list" className="flex flex-wrap justify-center gap-2">
+        {puestos.map(({ clave, nombre }) => (
+          <li key={clave} className="min-w-0">
+            <ListLink
+              href={listHref({ ...filtros, [clave]: undefined })}
+              className="btn btn-secondary max-w-full px-4"
+            >
+              <CloseIcon className="h-3.5 w-3.5 shrink-0" />
+              <span className="sr-only">Quitar</span>
+              <span className="min-w-0 truncate">{nombre}</span>
+            </ListLink>
+          </li>
+        ))}
+      </ul>
+    </Aviso>
+  );
+}
+
+function Aviso({
+  titulo,
+  breve = false,
+  children,
+}: {
+  titulo: string;
+  /** Con una lista debajo, que no quede fuera de la pantalla. */
+  breve?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      className={`flex flex-col items-center border-y border-border text-center text-fg-soft ${
+        breve ? "mb-8 gap-2 py-7" : "gap-4 py-16"
+      }`}
+    >
+      <h2 className="max-w-prose text-balance text-lg font-semibold text-fg-strong [overflow-wrap:anywhere]">
+        {titulo}
+      </h2>
+      {children}
+    </div>
   );
 }

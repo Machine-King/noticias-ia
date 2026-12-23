@@ -1,17 +1,31 @@
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Esta página ya no está" };
+
 export default function NotFound() {
   return (
-    <div className="mx-auto max-w-md py-24 text-center">
-      <h1 className="mb-2 text-5xl font-bold tracking-tight text-fg-strong">
-        404
+    <div className="mx-auto max-w-md py-16 text-center sm:py-24">
+      <h1 className="mb-3 text-balance text-3xl font-bold tracking-tight text-fg-strong">
+        Esta página ya no está
       </h1>
-      <p className="mb-8 text-muted-fg">
-        No hemos encontrado lo que buscabas.
+      <p className="mb-8 text-pretty text-fg-soft">
+        Puede que la dirección tenga una errata o que hayamos quitado la noticia.
+        Búscala por su título:
       </p>
-      <a
-        href="/"
-        className="inline-flex rounded-lg bg-fg-strong px-5 py-2.5 text-sm font-medium text-bg transition hover:bg-fg-strong/90"
-      >
-        Volver al inicio
+      <form action="/" role="search" className="flex gap-2">
+        <input
+          name="q"
+          required
+          enterKeyHint="search"
+          autoComplete="off"
+          aria-label="Buscar noticias y videos"
+          placeholder="Buscar noticias y videos..."
+          className="h-11 min-w-0 flex-1 rounded-lg border border-field bg-bg px-4 text-base text-fg-strong placeholder:text-muted-fg sm:text-sm"
+        />
+        <button className="btn btn-primary">Buscar</button>
+      </form>
+      <a href="/" className="link mt-6 inline-flex min-h-11 items-center text-sm text-fg-soft">
+        Ver lo último
       </a>
     </div>
   );

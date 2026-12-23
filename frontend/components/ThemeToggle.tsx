@@ -2,22 +2,45 @@
 
 import { useEffect, useState } from "react";
 
+import { MoonIcon, SunIcon } from "@/components/icons";
+
 const STORAGE_KEY = "theme";
+
+type Theme = "light" | "dark";
+
+/** El tema guardado o, si no hay, el del sistema. */
+function readTheme(): Theme {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) return saved === "dark" ? "dark" : "light";
+  } catch {
+    /* storage deshabilitado: manda el sistema */
+  }
+  return window.matchMedia("(prefers-color-scheme: dark)").matches
+    ? "dark"
+    : "light";
+}
+
+function applyTheme(theme: Theme) {
+  document.documentElement.classList.toggle("dark", theme === "dark");
+}
 
 export function ThemeToggle() {
   // null durante el primer render para evitar mismatch SSR↔CSR.
-  // Lo setea el useEffect leyendo el DOM (que ya tiene la clase
-  // aplicada por el script anti-flash de layout.tsx).
-  const [theme, setTheme] = useState<"light" | "dark" | null>(null);
+  const [theme, setTheme] = useState<Theme | null>(null);
 
+  // El script de layout.tsx ya lo ha aplicado, pero en las páginas de error
+  // React vuelve a crear el <html> y se pierde.
   useEffect(() => {
-    setTheme(document.documentElement.classList.contains("dark") ? "dark" : "light");
+    const current = readTheme();
+    applyTheme(current);
+    setTheme(current);
   }, []);
 
   function toggle() {
     const next = theme === "dark" ? "light" : "dark";
     setTheme(next);
-    document.documentElement.classList.toggle("dark", next === "dark");
+    applyTheme(next);
     try {
       localStorage.setItem(STORAGE_KEY, next);
     } catch {
@@ -25,54 +48,15 @@ export function ThemeToggle() {
     }
   }
 
-  // Reservamos el espacio para evitar layout shift mientras se hidrata.
+  const Icon = theme === "dark" ? SunIcon : MoonIcon;
   return (
     <button
       onClick={toggle}
       aria-label={theme === "dark" ? "Activar modo claro" : "Activar modo oscuro"}
       title={theme === "dark" ? "Modo claro" : "Modo oscuro"}
-      className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-bg text-fg-soft transition hover:bg-muted hover:text-fg"
+      className="flex h-11 w-11 items-center justify-center rounded-lg text-fg-soft hover:bg-muted hover:text-fg-strong sm:h-9 sm:w-9"
     >
-      {/* Icono sol o luna según tema */}
-      {theme === "dark" ? (
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden
-        >
-          <circle cx="12" cy="12" r="4" />
-          <path d="M12 2v2" />
-          <path d="M12 20v2" />
-          <path d="m4.93 4.93 1.41 1.41" />
-          <path d="m17.66 17.66 1.41 1.41" />
-          <path d="M2 12h2" />
-          <path d="M20 12h2" />
-          <path d="m6.34 17.66-1.41 1.41" />
-          <path d="m19.07 4.93-1.41 1.41" />
-        </svg>
-      ) : (
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden
-        >
-          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-        </svg>
-      )}
+      <Icon className="h-[1.125rem] w-[1.125rem] sm:h-4 sm:w-4" />
     </button>
   );
 }

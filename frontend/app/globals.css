@@ -2,7 +2,8 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Tokens light por defecto */
+/* Tokens light por defecto. --border separa; --field es el borde de lo que se
+   puede pulsar o rellenar, con contraste de 3:1 para que se distinga. */
 :root {
   color-scheme: light;
   --bg: 255 255 255;
@@ -10,6 +11,7 @@
   --muted: 244 242 238;
   --muted-fg: 107 114 128;
   --border: 229 231 235;
+  --field: 132 137 147;
   --fg: 17 24 39;
   --fg-strong: 17 24 39;
   --fg-soft: 75 85 99;
@@ -18,9 +20,8 @@
   --primary-fg: 0 0 0;
 }
 
-/* Dark mode: misma escala pero invertida. Mantenemos el amarillo HF
-   como color de marca; ajustamos primary-soft a un tono ligeramente
-   más cálido para mejor contraste sobre fondo oscuro. */
+/* Dark mode: misma escala pero invertida. primary-soft va a un tono
+   ligeramente más cálido para mejor contraste sobre fondo oscuro. */
 html.dark {
   color-scheme: dark;
   --bg: 10 10 11;
@@ -28,6 +29,7 @@ html.dark {
   --muted: 31 31 36;
   --muted-fg: 156 163 175;
   --border: 38 38 43;
+  --field: 100 103 110;
   --fg: 229 231 235;
   --fg-strong: 243 244 246;
   --fg-soft: 209 213 219;
@@ -46,6 +48,12 @@ body {
 
 a {
   color: inherit;
+}
+
+/* El mismo anillo de foco en todo lo que se puede pulsar o rellenar */
+:focus-visible {
+  outline: 2px solid rgb(var(--fg-strong));
+  outline-offset: 2px;
 }
 
 /* Scrollbar discreta — variantes claras y oscuras automáticas */
@@ -93,8 +101,46 @@ a {
   }
 }
 
-/* Selección con el amarillo HF */
-::selection {
+/* El amarillo es un rotulador: marca lo buscado, lo seleccionado y las
+   historias que cuentan varios medios. */
+::selection,
+mark {
   background: rgb(var(--primary-soft));
   color: rgb(var(--primary-fg));
+}
+mark {
+  border-radius: 2px;
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-5 text-sm font-medium transition;
+  }
+  .btn-primary {
+    @apply bg-fg-strong text-bg hover:bg-fg-strong/90;
+  }
+  .btn-secondary {
+    @apply border border-field bg-bg text-fg-soft hover:bg-muted hover:text-fg-strong;
+  }
+  .link {
+    @apply underline underline-offset-2 hover:text-fg-strong;
+  }
+  /* Datos en línea separados por puntos. Cada uno lleva el suyo delante y el
+     recorte tapa el que caería al principio de una línea. */
+  .dot-list {
+    @apply -ml-4 flex flex-wrap items-center gap-y-1;
+    clip-path: inset(-4px -4px -4px 0.75rem);
+  }
+  .dot-list > * {
+    @apply relative pl-4;
+  }
+  .dot-list > *::before {
+    content: "·";
+    position: absolute;
+    left: 0.375rem;
+  }
+  /* Enlaces para saltar bloques: solo se ven al llegar con el tabulador */
+  .skip-link {
+    @apply sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-fg-strong focus:px-4 focus:py-2.5 focus:text-sm focus:font-medium focus:text-bg;
+  }
 }

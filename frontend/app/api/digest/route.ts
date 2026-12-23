@@ -7,19 +7,13 @@
  *   podría dispararlo.
  *
  * Variables de entorno necesarias:
- * - SUPABASE_SERVICE_KEY (server-side, no expuesta al cliente)
  * - BUTTONDOWN_API_KEY (tiene los suscriptores y envía el correo)
  * - CRON_SECRET (obligatorio)
  */
 
-import { createClient } from "@supabase/supabase-js";
-
 import { buttondown } from "@/lib/buttondown";
-import {
-  CATEGORIA_LABEL,
-  type Categoria,
-  type Resumen,
-} from "@/lib/supabase";
+import { CATEGORIA_LABEL, nombreFuente } from "@/lib/noticias";
+import { fetchDestacadas, type Destacada } from "@/lib/queries";
 
 const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ?? "https://noticias-ia.example.com";
@@ -40,53 +34,13 @@ export async function GET(req: Request) {
   if (auth !== `Bearer ${cronSecret}`) {
     return new Response("Unauthorized", { status: 401 });
   }
-
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const serviceKey = process.env.SUPABASE_SERVICE_KEY;
-  if (!serviceKey) {
-    return Response.json({ error: "SUPABASE_SERVICE_KEY missing" }, { status: 500 });
-  }
   if (!process.env.BUTTONDOWN_API_KEY) {
     return Response.json({ error: "BUTTONDOWN_API_KEY missing" }, { status: 500 });
   }
 
-  const admin = createClient(supabaseUrl, serviceKey, {
-    auth: { persistSession: false },
-  });
-
-  // Top items de la última semana. Primero intentamos solo "clean"
-  // (needs_review=false). Si no hay suficientes (ej. una semana floja
-  // donde el LLM marcó todo como dudoso), caemos a incluir items con
-  // review marcados para no enviar un email vacío.
-  const sinceIso = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
-  const MIN_ITEMS = 3;
-
-  const { data: cleanRaw } = await admin
-    .from("resumenes")
-    .select("*")
-    .gte("published_at", sinceIso)
-    .eq("needs_review", false)
-    .order("published_at", { ascending: false, nullsFirst: false })
-    .limit(80);
-
-  let items = collapseClusters((cleanRaw ?? []) as Resumen[]).slice(0, 10);
-  let usedFallback = false;
-
-  if (items.length < MIN_ITEMS) {
-    console.warn(
-      `Solo ${items.length} items clean esta semana, fallback a incluir needs_review=true`
-    );
-    const { data: anyRaw } = await admin
-      .from("resumenes")
-      .select("*")
-      .gte("published_at", sinceIso)
-      .order("published_at", { ascending: false, nullsFirst: false })
-      .limit(80);
-    items = collapseClusters((anyRaw ?? []) as Resumen[]).slice(0, 10);
-    usedFallback = true;
-  }
-
-  if (items.length === 0) {
+  // La misma selección que se enseña de muestra en /suscribirse.
+  const historias = await fetchDestacadas();
+  if (historias.length === 0) {
     return Response.json({ ok: true, sent: 0, reason: "no items" });
   }
 
@@ -94,8 +48,8 @@ export async function GET(req: Request) {
     "POST",
     "/emails",
     {
-      subject: `Noticias IA · ${items.length} historias destacadas de la semana`,
-      body: renderEmail(items, usedFallback),
+      subject: `Noticias IA · ${historias.length} historias destacadas de la semana`,
+      body: renderEmail(historias),
       status: "about_to_send",
       // Un boletín por día: si el cron se repite, Buttondown rechaza el segundo
       // porque este nombre ya está usado.
@@ -111,41 +65,30 @@ export async function GET(req: Request) {
     console.error("Buttondown no ha enviado el digest:", envio.code, envio.data?.detail);
     return Response.json({ ok: false, error: envio.code }, { status: 502 });
   }
-  return Response.json({ ok: true, items: items.length, usedFallback });
-}
-
-function collapseClusters(rows: Resumen[]): Resumen[] {
-  const seen = new Set<number>();
-  const out: Resumen[] = [];
-  for (const r of rows) {
-    if (r.cluster_id == null) {
-      out.push(r);
-      continue;
-    }
-    if (seen.has(r.cluster_id)) continue;
-    seen.add(r.cluster_id);
-    out.push(r);
-  }
-  return out;
+  return Response.json({ ok: true, items: historias.length });
 }
 
 /** Solo el contenido: el diseño, la versión en texto y el enlace de baja los pone
  *  Buttondown. */
-function renderEmail(items: Resumen[], fallbackUsed: boolean): string {
-  const noticias = items.map((it) => {
+function renderEmail(historias: Destacada[]): string {
+  const noticias = historias.map(({ item, fuentes }) => {
     const origen = [
-      it.fuente,
-      it.categoria && CATEGORIA_LABEL[it.categoria as Categoria],
+      item.fuente && nombreFuente(item.fuente),
+      item.categoria && CATEGORIA_LABEL[item.categoria],
+      fuentes > 1 && `${fuentes} fuentes`,
     ].filter(Boolean);
     return `
-<h2><a href="${SITE_URL}/noticia/${it.id}">${escape(it.titulo)}</a></h2>
+<h2><a href="${SITE_URL}/noticia/${item.id}">${escape(item.titulo)}</a></h2>
 <p><em>${escape(origen.join(" · "))}</em></p>
-<p>${escape(it.resumen)}</p>`;
+<p>${escape(item.resumen)}</p>`;
   });
 
-  return `<!-- buttondown-editor-mode: fancy --><p>${items.length} historias de esta semana, con resúmenes generados con IA.</p>${
-    fallbackUsed
-      ? "\n<p><strong>Algunos resúmenes están pendientes de revisión.</strong> Comprueba los datos en la fuente original antes de citarlos.</p>"
+  // Solo llevan aviso si esa semana casi no hay resúmenes sin él.
+  const conAviso = historias.some(({ item }) => item.needs_review);
+
+  return `<!-- buttondown-editor-mode: fancy --><p>Las ${historias.length} historias que más medios han contado esta semana, con resúmenes generados con IA.</p>${
+    conAviso
+      ? "\n<p><strong>La IA ha deducido parte de algunos resúmenes.</strong> Antes de citarlos, compruébalos en la fuente original.</p>"
       : ""
   }${noticias.join("")}
 <p><a href="${SITE_URL}">Ver más noticias</a></p>`;

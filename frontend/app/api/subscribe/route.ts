@@ -3,6 +3,11 @@ import { RESPONSABLE } from "@/lib/site";
 
 const NO_DISPONIBLE =
   "La newsletter no está disponible en este momento. Vuelve más tarde.";
+const NO_VALIDO = "Ese correo no parece válido. Revisa que esté bien escrito.";
+
+// Los símbolos que admite Buttondown. Otros, como «&», los rechaza con un error
+// que parecería un fallo del servicio.
+const CORREO = /^[a-z0-9.'_%+\-!]+@[a-z0-9.-]+\.[a-z]{2,}$/;
 
 export async function POST(req: Request) {
   let body: { email?: string; website?: string };
@@ -19,8 +24,8 @@ export async function POST(req: Request) {
   }
 
   const email = (body.email ?? "").trim().toLowerCase();
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return Response.json({ error: "Email no válido" }, { status: 400 });
+  if (email.length > 254 || !CORREO.test(email)) {
+    return Response.json({ error: NO_VALIDO }, { status: 400 });
   }
 
   if (!process.env.BUTTONDOWN_API_KEY) {
@@ -42,16 +47,13 @@ export async function POST(req: Request) {
   if (alta.code.endsWith("already_exists")) {
     const { data } = await buttondown("GET", suscriptor);
     if (data?.type === "regular") {
-      return Response.json({ ok: true, already: true, confirmed: true });
+      // Se responde igual que a un alta nueva: si no, cualquiera podría
+      // averiguar quién está suscrito probando correos.
+      return Response.json({ ok: true });
     }
     if (data?.type === "unactivated") {
       // No llegó a confirmar: puede que el primer correo se perdiera.
-      const aviso = await buttondown("POST", `${suscriptor}/send-reminder`);
-      return Response.json(
-        aviso.ok
-          ? { ok: true, emailSent: true }
-          : { ok: true, already: true, confirmed: false }
-      );
+      alta = await buttondown("POST", `${suscriptor}/send-reminder`);
     }
     if (data?.type === "unsubscribed") {
       // Vuelve después de darse de baja: tiene que confirmar otra vez.
@@ -65,10 +67,10 @@ export async function POST(req: Request) {
   }
 
   if (alta.ok) {
-    return Response.json({ ok: true, emailSent: true });
+    return Response.json({ ok: true });
   }
   if (alta.code === "email_invalid") {
-    return Response.json({ error: "Email no válido" }, { status: 400 });
+    return Response.json({ error: NO_VALIDO }, { status: 400 });
   }
 
   console.error("Buttondown ha rechazado un alta:", alta.code);

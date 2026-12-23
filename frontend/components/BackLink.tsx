@@ -2,7 +2,9 @@
 
 import { useEffect, useState, type MouseEvent } from "react";
 
-/** «← Volver» de la ficha: regresa a la página anterior tal como estaba
+import { ArrowLeftIcon } from "@/components/icons";
+
+/** «Volver» de la ficha: regresa a la página anterior tal como estaba
  *  (filtros, página y posición). Si se llega desde fuera del sitio no hay
  *  adónde volver, así que lleva al inicio y lo dice. */
 export function BackLink() {
@@ -28,9 +30,10 @@ export function BackLink() {
     <a
       href={previous ?? "/"}
       onClick={handleClick}
-      className="mb-6 inline-flex items-center gap-1 text-sm text-muted-fg hover:text-fg-strong"
+      className="-mt-2 mb-3 inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-fg hover:text-fg-strong"
     >
-      ← {previous === null ? "Volver al inicio" : "Volver"}
+      <ArrowLeftIcon className="h-4 w-4" />
+      {previous === null ? "Volver al inicio" : "Volver"}
     </a>
   );
 }

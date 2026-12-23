@@ -1,30 +1,52 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import { notFound } from "next/navigation";
 
 import { BackLink } from "@/components/BackLink";
-import { AlertIcon, PlayIcon } from "@/components/icons";
+import { CoverImage } from "@/components/CoverImage";
+import {
+  AlertIcon,
+  ArrowRightIcon,
+  ExternalIcon,
+  PlayIcon,
+} from "@/components/icons";
 import { MarkAsRead } from "@/components/MarkAsRead";
-import { formatRelativeDate } from "@/lib/format";
-import { fetchClusterMembers, fetchResumen } from "@/lib/queries";
-import { CATEGORIA_COLOR, CATEGORIA_LABEL } from "@/lib/supabase";
+import { VideoPlayer } from "@/components/VideoPlayer";
+import { formatFullDate, formatRelativeDate } from "@/lib/format";
+import {
+  autorVisible,
+  CATEGORIA_LABEL,
+  listHref,
+  nombreFuente,
+} from "@/lib/noticias";
+import {
+  fetchCoberturas,
+  fetchResumen,
+  fetchSiguiente,
+} from "@/lib/queries";
+import { RESPONSABLE } from "@/lib/site";
 
-export const revalidate = 600;
+const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL ?? "https://noticias-ia.example.com";
 
-function youtubeEmbed(url: string): string | null {
-  const m = url.match(/(?:v=|youtu\.be\/)([\w-]{11})/);
-  return m ? `https://www.youtube.com/embed/${m[1]}` : null;
+type Props = { params: { id: string } };
+
+/** null si la dirección no lleva un número de noticia. */
+function readId({ id }: Props["params"]): number | null {
+  const n = Number(id);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
 
-export async function generateMetadata({
-  params,
-}: {
-  params: { id: string };
-}): Promise<Metadata> {
-  const id = parseInt(params.id, 10);
-  if (Number.isNaN(id)) return {};
-  const item = await fetchResumen(id);
-  if (!item) return {};
+const ACCION = "link inline-flex min-h-11 items-center sm:min-h-8";
+
+function youtubeId(url: string): string | null {
+  return url.match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{11})/)?.[1] ?? null;
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const id = readId(params);
+  const item = id && (await fetchResumen(id));
+  // El de not-found.tsx: sin él, al cargar volvería a salir el de la portada.
+  if (!item) return { title: "Esta página ya no está" };
   const description = item.resumen.slice(0, 160);
   return {
     title: item.titulo,
@@ -33,161 +55,141 @@ export async function generateMetadata({
     openGraph: {
       title: item.titulo,
       description,
-      images: item.imagen_url ? [{ url: item.imagen_url }] : undefined,
+      // Sin foto propia, la de la web: aquí no se hereda la de app/.
+      images: item.imagen_url ?? "/opengraph-image.png",
       type: "article",
       publishedTime: item.published_at ?? undefined,
-    },
-    twitter: {
-      card: item.imagen_url ? "summary_large_image" : "summary",
-      title: item.titulo,
-      description,
     },
   };
 }
 
-export default async function NoticiaDetalle({
-  params,
-}: {
-  params: { id: string };
-}) {
-  const id = parseInt(params.id, 10);
-  if (Number.isNaN(id)) notFound();
-
-  const item = await fetchResumen(id);
+export default async function NoticiaDetalle({ params }: Props) {
+  const id = readId(params);
+  const item = id && (await fetchResumen(id));
   if (!item) notFound();
 
-  const isVideo = item.tipo === "video";
-  const embed = isVideo ? youtubeEmbed(item.id_url) : null;
+  const [coberturas, siguiente] = await Promise.all([
+    fetchCoberturas([item]),
+    fetchSiguiente(item),
+  ]);
+  const otras = coberturas.get(item.id) ?? [];
 
-  // Otras coberturas de la misma historia, si está clusterizada.
-  const others =
-    item.cluster_id != null
-      ? (await fetchClusterMembers(item.cluster_id)).filter(
-          (r) => r.id !== item.id
-        )
-      : [];
+  const isVideo = item.tipo === "video";
+  const video = isVideo ? youtubeId(item.id_url) : null;
+  const fuente = item.fuente && nombreFuente(item.fuente);
+  const autor = autorVisible(item);
+  const original = item.url_canonica ?? item.id_url;
+  const formato = isVideo ? "video" : "artículo";
 
   return (
-    <article className="mx-auto max-w-3xl">
-      <MarkAsRead id={item.id} />
-
+    <article className="mx-auto max-w-2xl">
       <BackLink />
 
-      <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted-fg">
-        <span
-          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium ${
-            isVideo
-              ? "bg-red-50 text-red-700 border border-red-200 dark:bg-red-500/10 dark:text-red-300 dark:border-red-500/30"
-              : "bg-muted text-fg-soft border border-border"
-          }`}
-        >
-          {isVideo && <PlayIcon className="h-3 w-3" />}
-          {isVideo ? "Video" : "Noticia"}
-        </span>
-        {item.fuente && (
-          <span className="font-medium text-fg-soft">{item.fuente}</span>
-        )}
+      <p className="dot-list mb-3 text-sm text-muted-fg">
         {item.published_at && (
-          <span>· {formatRelativeDate(item.published_at)}</span>
+          <time dateTime={item.published_at}>
+            {formatFullDate(item.published_at)}
+          </time>
         )}
-        {item.categoria && (
-          <span
-            className={`ml-auto rounded-md border px-2 py-0.5 text-xs font-medium ${
-              CATEGORIA_COLOR[item.categoria]
-            }`}
-          >
-            {CATEGORIA_LABEL[item.categoria]}
+        {isVideo && (
+          <span className="flex items-center">
+            <PlayIcon className="mr-1 h-3 w-3" />
+            Video
           </span>
         )}
-      </div>
+        {item.categoria && (
+          <span>
+            <a href={listHref({ categoria: item.categoria })} className="link">
+              {CATEGORIA_LABEL[item.categoria]}
+            </a>
+          </span>
+        )}
+      </p>
 
-      <h1 className="mb-8 text-3xl font-bold leading-tight tracking-tight text-fg-strong sm:text-4xl">
+      <h1 className="mb-4 text-balance text-3xl font-bold leading-tight tracking-tight text-fg-strong sm:text-4xl sm:leading-[1.15]">
         {item.titulo}
       </h1>
 
-      {embed ? (
-        <div className="mb-8 aspect-video overflow-hidden rounded-xl border border-border bg-muted">
-          <iframe
-            src={embed}
-            title={item.titulo}
-            className="h-full w-full"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-            allowFullScreen
-          />
-        </div>
-      ) : item.imagen_url ? (
-        <div className="relative mb-8 aspect-video w-full overflow-hidden rounded-xl border border-border bg-muted">
-          <Image
-            src={item.imagen_url}
-            alt=""
-            fill
-            sizes="(max-width: 768px) 100vw, 768px"
-            priority
-            className="object-cover"
-          />
-        </div>
-      ) : null}
-
-      {item.needs_review && (
-        <div className="mb-6 flex gap-2.5 rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-500/30 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">
-          <AlertIcon className="mt-0.5 h-4 w-4 shrink-0" />
-          <p>
-            <b>Resumen pendiente de revisión.</b> El resumen automático contiene
-            entidades que no se encontraron literalmente en el original.
-            Recomendamos verificar con la fuente.
-          </p>
-        </div>
-      )}
-
-      <div className="mb-10 max-w-none">
-        <p className="mb-2 text-sm text-muted-fg">
-          Resumen generado con IA a partir del{" "}
-          {isVideo ? "video" : "artículo"}{" "}
-          {item.fuente ? (
-            <>
-              de{" "}
-              <span className="font-medium text-fg-soft">{item.fuente}</span>
-            </>
-          ) : (
-            "original"
-          )}
-        </p>
-        <p className="text-lg leading-relaxed text-fg">{item.resumen}</p>
-      </div>
-
-      {/* El autor firma el original, no el resumen: va junto a su enlace. */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+      {/* Va antes del resumen: después, ya se habría leído como de una persona. */}
+      <p className="mb-6 text-sm text-fg-soft">
+        Resumen hecho con IA del{" "}
         <a
-          href={item.url_canonica ?? item.id_url}
+          href={original}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-2 rounded-lg bg-fg-strong px-5 py-2.5 text-sm font-medium text-bg transition hover:bg-fg-strong/90"
+          className="link py-3 font-medium"
         >
-          Ver original →
+          {formato} {fuente ? `de ${fuente}` : "original"}
+          <ExternalIcon className="ml-1 inline h-3.5 w-3.5" />
+          <span className="sr-only">(se abre en otra pestaña)</span>
         </a>
-        {item.autor && (
+      </p>
+
+      {item.needs_review && (
+        <p className="mb-5 flex gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+          <AlertIcon className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            La IA ha deducido parte de este resumen o el original era ambiguo.
+            Antes de citarlo, compruébalo en {fuente ?? "el original"}.
+          </span>
+        </p>
+      )}
+
+      <p className="text-pretty text-lg leading-relaxed text-fg sm:text-xl sm:leading-relaxed">
+        {item.resumen}
+      </p>
+
+      <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3">
+        <a
+          href={original}
+          target="_blank"
+          rel="noreferrer"
+          className="btn btn-primary"
+        >
+          {isVideo ? "Ver en YouTube" : fuente ? `Leer en ${fuente}` : "Leer el original"}
+          <ExternalIcon className="h-4 w-4" />
+          <span className="sr-only">(se abre en otra pestaña)</span>
+        </a>
+        {/* Junto al original, que es lo que firma: el resumen es de la IA. */}
+        {autor && (
           <p className="text-sm text-muted-fg">
-            {isVideo ? "Video" : "Artículo"} original de{" "}
-            {item.autor.replace(/\s*,\s*/g, ", ")}
+            Un {formato} de {autor}
           </p>
         )}
       </div>
 
-      {others.length > 0 && (
-        <section className="mt-12">
-          <h2 className="mb-3 text-lg font-semibold tracking-tight text-fg-strong">
+      {video ? (
+        <div className="mt-8">
+          <VideoPlayer
+            youtubeId={video}
+            titulo={item.titulo}
+            imagen={item.imagen_url}
+          />
+        </div>
+      ) : (
+        item.imagen_url && (
+          <CoverImage
+            src={item.imagen_url}
+            sizes="(max-width: 704px) 100vw, 672px"
+            className="mt-8 aspect-video rounded-xl"
+          />
+        )
+      )}
+
+      {otras.length > 0 && (
+        <section id="otras-fuentes" className="mt-12 scroll-mt-24">
+          <h2 className="mb-2 text-lg font-bold tracking-tight text-fg-strong">
             Otras fuentes cubren esta historia
           </h2>
-          <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-bg">
-            {others.map((o) => (
+          <ul role="list" className="divide-y divide-border border-y border-border">
+            {otras.map((o) => (
               <li key={o.id}>
-                <a
-                  href={`/noticia/${o.id}`}
-                  className="flex items-center justify-between gap-4 px-4 py-3 text-sm transition hover:bg-muted"
-                >
-                  <span className="line-clamp-1 text-fg">{o.titulo}</span>
-                  <span className="shrink-0 text-xs text-muted-fg">
-                    {o.fuente}
+                <a href={`/noticia/${o.id}`} className="group block py-3">
+                  <span className="line-clamp-3 font-medium leading-snug text-fg underline-offset-2 group-hover:underline">
+                    {o.titulo}
+                  </span>
+                  <span className="mt-1 block text-sm text-muted-fg">
+                    {nombreFuente(o.fuente)} · {formatRelativeDate(o.published_at)}
                   </span>
                 </a>
               </li>
@@ -195,6 +197,46 @@ export default async function NoticiaDetalle({
           </ul>
         </section>
       )}
+
+      <div className="mt-10 flex flex-wrap items-center gap-x-6 text-sm text-fg-soft">
+        {item.fuente && (
+          <a href={listHref({ fuente: item.fuente })} className={ACCION}>
+            Más de {fuente}
+          </a>
+        )}
+        <MarkAsRead id={item.id} />
+        <a
+          href={avisoDeError(item.titulo, `${SITE_URL}/noticia/${item.id}`)}
+          className={ACCION}
+        >
+          Avisar de un error
+        </a>
+        <a href="/como-funciona" className={ACCION}>
+          Cómo se hacen los resúmenes
+        </a>
+      </div>
+
+      {siguiente && (
+        <a
+          href={`/noticia/${siguiente.id}`}
+          className="group mt-4 flex items-center justify-between gap-6 border-t border-border pt-5"
+        >
+          <span>
+            <span className="block text-sm text-muted-fg">Siguiente noticia</span>
+            <span className="mt-1 line-clamp-3 font-semibold leading-snug text-fg-strong underline-offset-4 group-hover:underline">
+              {siguiente.titulo}
+            </span>
+          </span>
+          <ArrowRightIcon className="h-5 w-5 shrink-0 text-fg-soft" />
+        </a>
+      )}
     </article>
   );
+}
+
+/** Un correo ya empezado, con la noticia de la que se avisa. */
+function avisoDeError(titulo: string, url: string): string {
+  const asunto = encodeURIComponent(`Error en “${titulo}”`);
+  const cuerpo = encodeURIComponent(`${url}\n\nQué está mal:\n`);
+  return `mailto:${RESPONSABLE.email}?subject=${asunto}&body=${cuerpo}`;
 }

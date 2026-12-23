@@ -1,20 +1,29 @@
 import { Analytics } from "@vercel/analytics/next";
 import type { Metadata } from "next";
+import { Schibsted_Grotesk } from "next/font/google";
 
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { Logo } from "@/components/icons";
+import { MainNav } from "@/components/MainNav";
+import { RESPONSABLE } from "@/lib/site";
 import "./globals.css";
 
 const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ?? "https://noticias-ia.example.com";
 
+// Una tipografía dibujada para periódicos.
+const schibsted = Schibsted_Grotesk({
+  subsets: ["latin"],
+  variable: "--font-sans",
+});
+
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Noticias IA · Resumen diario de IA generativa",
+    default: "Noticias IA · La actualidad de la IA generativa, resumida",
     template: "%s · Noticias IA",
   },
   description:
-    "Noticias y videos sobre IA generativa, scrapeados, resumidos y categorizados automáticamente.",
+    "Noticias y videos sobre IA generativa, resumidos por una IA y agrupados por historia, con enlace al original.",
   // Sin canonical ni og:url: los heredarían todas las páginas y pasarían por
   // copias de la portada. Cada página declara su canonical.
   openGraph: {
@@ -42,62 +51,69 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="es" suppressHydrationWarning>
+    <html lang="es" className={schibsted.variable} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: noFlashScript }} />
+        {/* Aquí y no en metadata: las páginas con canonical lo perderían. */}
+        <link
+          rel="alternate"
+          type="application/rss+xml"
+          title="Noticias IA"
+          href="/feed.xml"
+        />
       </head>
-      <body className="min-h-screen bg-bg text-fg">
+      <body className="flex min-h-screen flex-col bg-bg font-sans text-fg">
+        <a href="#contenido" className="skip-link">
+          Saltar al contenido
+        </a>
+
         <header className="sticky top-0 z-30 border-b border-border bg-bg">
-          <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5">
-            <a href="/" className="flex items-center gap-2.5">
-              <span
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-soft font-bold text-black"
-                aria-hidden
-              >
-                AI
-              </span>
-              <div className="leading-tight">
-                <div className="font-semibold tracking-tight text-fg-strong">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-2 sm:gap-3 sm:py-3">
+            <a href="/" className="flex min-h-11 items-center gap-2 sm:min-h-0 sm:gap-2.5">
+              <Logo className="h-8 w-8 shrink-0" />
+              <span className="leading-tight">
+                {/* En las pantallas más estrechas se queda solo el logotipo. */}
+                <span className="block font-bold tracking-tight text-fg-strong max-[359px]:sr-only">
                   Noticias IA
-                </div>
-                <div className="hidden text-xs text-muted-fg sm:block">
-                  Resumen diario de IA generativa
-                </div>
-              </div>
+                </span>
+                <span className="hidden text-xs text-muted-fg sm:block">
+                  La actualidad de la IA generativa, resumida
+                </span>
+              </span>
             </a>
-            <nav className="flex items-center gap-1.5 text-sm">
-              <a
-                href="/"
-                className="rounded-md px-3 py-1.5 text-fg-soft hover:bg-muted hover:text-fg"
-              >
-                Inicio
-              </a>
-              <a
-                href="/suscribirse"
-                className="rounded-md bg-primary-soft px-3 py-1.5 font-medium text-black hover:bg-primary"
-              >
-                Suscribirse
-              </a>
-              <ThemeToggle />
-            </nav>
+            <MainNav />
           </div>
         </header>
 
-        <main className="mx-auto max-w-6xl px-4 py-6 sm:py-8">{children}</main>
+        <main
+          id="contenido"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 focus:outline-none sm:py-8"
+        >
+          {children}
+        </main>
 
-        <footer className="mt-20 border-t border-border bg-surface">
-          <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-3 px-4 py-8 text-xs text-muted-fg sm:flex-row sm:items-center">
-            <span>
-              Construido con Next.js, Supabase y modelos open-source. Datos
-              actualizados automáticamente.
-            </span>
-            <nav className="flex gap-5">
-              <a href="/privacidad" className="hover:text-fg">
-                Privacidad
-              </a>
-              <a href="/suscribirse" className="hover:text-fg">
-                Newsletter semanal →
-              </a>
+        <footer className="mt-16 border-t border-border bg-surface">
+          <div className="mx-auto flex max-w-6xl flex-col justify-between gap-x-8 gap-y-2 px-4 py-6 text-sm text-muted-fg sm:flex-row sm:items-center">
+            <p>
+              Un proyecto de {RESPONSABLE.nombre}. Resúmenes hechos con IA:
+              comprueba los datos en la fuente original.
+            </p>
+            <nav aria-label="Pie" className="-mx-2 flex shrink-0 flex-wrap">
+              {[
+                ["/como-funciona", "Cómo funciona"],
+                ["/suscribirse", "Newsletter"],
+                ["/feed.xml", "RSS"],
+                ["/privacidad", "Privacidad"],
+              ].map(([href, label]) => (
+                <a
+                  key={href}
+                  href={href}
+                  className="flex min-h-11 items-center px-2 underline-offset-2 hover:text-fg-strong hover:underline sm:min-h-8"
+                >
+                  {label}
+                </a>
+              ))}
             </nav>
           </div>
         </footer>

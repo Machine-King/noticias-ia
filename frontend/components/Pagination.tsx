@@ -1,53 +1,42 @@
-import Link from "next/link";
+import { ArrowLeftIcon, ArrowRightIcon } from "@/components/icons";
+import { ListLink } from "@/components/ListLink";
+import { listHref, type Filtros } from "@/lib/noticias";
 
 type Props = {
   page: number;
-  pageSize: number;
-  total: number;
-  searchParams: Record<string, string | string[] | undefined>;
+  totalPages: number;
+  filtros: Filtros;
 };
 
-export function Pagination({ page, pageSize, total, searchParams }: Props) {
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+export function Pagination({ page, totalPages, filtros }: Props) {
   if (totalPages <= 1) return null;
 
-  function buildHref(p: number) {
-    const params = new URLSearchParams();
-    for (const [k, v] of Object.entries(searchParams)) {
-      if (Array.isArray(v)) v.forEach((x) => params.append(k, x));
-      else if (v) params.set(k, v);
-    }
-    params.set("page", String(p));
-    return `/?${params.toString()}`;
-  }
-
-  const prev = page > 1 ? buildHref(page - 1) : null;
-  const next = page < totalPages ? buildHref(page + 1) : null;
-
   return (
-    <nav className="mt-12 flex items-center justify-between text-sm">
-      {prev ? (
-        <Link
-          href={prev}
-          className="rounded-md border border-border bg-bg px-4 py-2 font-medium text-fg-soft hover:border-muted-fg/30 hover:bg-muted"
+    <nav
+      aria-label="Páginas"
+      className="mt-10 grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-sm"
+    >
+      {page > 1 && (
+        <ListLink
+          href={listHref(filtros, page - 1)}
+          className="btn btn-secondary col-start-1 justify-self-start px-4"
         >
-          ← Anterior
-        </Link>
-      ) : (
-        <span />
+          <ArrowLeftIcon className="h-4 w-4" />
+          Anterior
+        </ListLink>
       )}
-      <span className="text-muted-fg">
-        Página {page} de {totalPages}
+      <span className="col-start-2 text-center tabular-nums text-muted-fg">
+        <span className="max-sm:sr-only">Página </span>
+        {page} de {totalPages}
       </span>
-      {next ? (
-        <Link
-          href={next}
-          className="rounded-md border border-border bg-bg px-4 py-2 font-medium text-fg-soft hover:border-muted-fg/30 hover:bg-muted"
+      {page < totalPages && (
+        <ListLink
+          href={listHref(filtros, page + 1)}
+          className="btn btn-secondary col-start-3 justify-self-end px-4"
         >
-          Siguiente →
-        </Link>
-      ) : (
-        <span />
+          Siguiente
+          <ArrowRightIcon className="h-4 w-4" />
+        </ListLink>
       )}
     </nav>
   );

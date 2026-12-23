@@ -35,6 +35,7 @@ noticias-ia/
 │   ├── app/
 │   │   ├── page.tsx         # home con filtros + clusters + búsqueda híbrida
 │   │   ├── noticia/[id]/    # detalle, OG, "otras fuentes" del cluster
+│   │   ├── como-funciona/   # fuentes, resúmenes, agrupación y atajos
 │   │   ├── suscribirse/     # form newsletter
 │   │   ├── privacidad/      # qué datos se guardan y para qué
 │   │   ├── api/
@@ -45,7 +46,9 @@ noticias-ia/
 │   │   └── robots.ts
 │   ├── components/
 │   ├── lib/
-│   │   ├── queries.ts       # CRUD + collapseClusters
+│   │   ├── queries.ts       # consultas a Supabase
+│   │   ├── noticias.ts      # tipos y nombres, sin cargar Supabase
+│   │   ├── busqueda.ts      # marca lo buscado en los textos
 │   │   ├── semantic.ts      # @xenova/transformers server-side
 │   │   ├── readState.ts     # localStorage "ya leído"
 │   │   ├── format.ts        # fechas relativas
@@ -77,7 +80,7 @@ noticias-ia/
         │   └─ insert
         └─ Supabase: scraper_runs (stats)
 
-[Vercel ISR] revalida home cada 5 min
+[Web] lee Supabase en cada visita; sitemap cada hora, /como-funciona cada día
 [Vercel Cron lunes 09:00 UTC] /api/digest → Buttondown → suscriptores
 [GitHub Actions lunes 08:00 UTC] healthcheck → issue si falla
 ```
@@ -92,7 +95,7 @@ noticias-ia/
 2. SQL Editor → pegar [`supabase/schema.sql`](supabase/schema.sql) y ejecutar. Es idempotente: vuelve a ejecutarlo cuando el esquema cambie.
 3. Project Settings → API:
    - **Project URL** y **anon key** → `frontend/.env.local`
-   - **service_role key** → `backend/.env` y Vercel env vars
+   - **service_role key** → `backend/.env` y los secretos de GitHub Actions
 
 ### 2. Backend
 
@@ -207,7 +210,6 @@ npm run dev     # http://localhost:3000
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - `NEXT_PUBLIC_SITE_URL` (tu dominio)
-   - `SUPABASE_SERVICE_KEY` (server-only, para `/api/digest`)
    - `BUTTONDOWN_API_KEY` (newsletter: crea una cuenta en https://buttondown.com, pon el idioma en español en los ajustes y copia la clave de API → Keys)
    - `CRON_SECRET` (cualquier string aleatorio largo)
 4. Deploy. Vercel detecta `vercel.json` y arma el cron del lunes.
@@ -219,13 +221,14 @@ npm run dev     # http://localhost:3000
 - **Filtro de tema**: solo se publica lo que trata de IA. Lo que ni la menciona se descarta sin coste; en el resto decide el LLM (`relevante`, criterio en `SYSTEM_PROMPT` de `llm.py`). Los descartes se cuentan en `scraper_runs.notas`, no como errores.
 - **Memoria de descartados**: lo rechazado tras leer el texto completo se guarda en la tabla `descartados` y no se vuelve a evaluar. Los fallos de Groq, los videos sin transcripción y las páginas casi vacías no se guardan: se reintentan. Si cambias el criterio del filtro, vacía la tabla con `delete from public.descartados;`.
 - **Categorización automática**: producto, investigación, regulación, negocios, tutorial, opinión.
-- **Agrupación por historia**: cuando 3 fuentes cubren la misma noticia, la home muestra solo la principal, con el nombre de las otras fuentes, y el detalle enlaza a cada una (`cluster_id` por similitud cosine ≥ 0.85).
-- **Búsqueda híbrida**: ILIKE primero; si no hay match, fallback semántico vía pgvector.
-- **Estado "ya leído"**: localStorage; en la lista, los titulares leídos salen en gris y con «Leído».
+- **Agrupación por historia**: cuando 3 fuentes cubren la misma noticia, la home muestra solo la más reciente, con el nombre de las otras fuentes, y el detalle enlaza a cada una (`cluster_id` por similitud cosine ≥ 0.85). Abre la portada la que más medios han contado en 48 h.
+- **Búsqueda híbrida**: primero, los textos con todas las palabras, en cualquier orden y sin mirar tildes; si no hay ninguno, los más parecidos por tema vía pgvector.
+- **Estado "ya leído"**: localStorage; en la lista, los titulares leídos salen en gris y con «Leído». A quien vuelve en menos de cuatro días le dice cuántas historias son nuevas desde su última visita, con un enlace a la línea donde acaban.
+- **Atajos de teclado**: `/` busca y `j`/`k` pasan de noticia. Se apagan en `/como-funciona`.
 - **Validación**: detecta resúmenes con entidades inventadas (`needs_review`).
-- **Newsletter semanal**: form de suscripción + cron de Vercel + envío con Buttondown, que no exige un dominio propio y es gratis hasta 100 suscriptores. Los suscriptores se ven y se borran allí.
+- **Newsletter semanal**: las diez historias que más medios han contado en la semana. Form de suscripción + cron de Vercel + envío con Buttondown, que no exige un dominio propio y es gratis hasta 100 suscriptores. Los suscriptores se ven y se borran allí.
 - **Privacidad**: `/privacidad` explica qué se guarda de los suscriptores. El responsable y su correo están en `frontend/lib/site.ts`.
-- **RSS propio**: `/feed.xml` para que la web sea agregable.
+- **RSS propio**: `/feed.xml`, con las 40 últimas historias.
 - **Sitemap dinámico**: SEO automático.
 - **Open Graph por noticia**: cuando compartes un link, se ve bonito.
 - **Healthcheck en CI**: GitHub Actions abre issue si una fuente cae.

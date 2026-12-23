@@ -1,0 +1,115 @@
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+
+import { Apartado, Enlace, Prose } from "@/components/Prose";
+import { ShortcutsSwitch } from "@/components/ShortcutsSwitch";
+import { nombreFuente } from "@/lib/noticias";
+import { fetchFuentesRecientes } from "@/lib/queries";
+import { RESPONSABLE } from "@/lib/site";
+
+export const metadata: Metadata = {
+  title: "Cómo funciona",
+  description:
+    "De dónde salen las noticias, cómo se resumen con IA, cómo se agrupan y quién hace Noticias IA.",
+  alternates: { canonical: "/como-funciona" },
+};
+
+// La lista de fuentes se renueva una vez al día.
+export const dynamic = "force-static";
+export const revalidate = 86400;
+
+export default async function ComoFuncionaPage() {
+  // Sin la lista, el resto de la página sigue valiendo.
+  const fuentes = await fetchFuentesRecientes().catch((err) => {
+    console.error("No se pudieron leer las fuentes:", err);
+    return { medios: [], canales: [] };
+  });
+
+  return (
+    <Prose titulo="Cómo funciona">
+      <p>
+        Noticias IA reúne lo que se publica sobre inteligencia artificial
+        generativa, lo resume en español y junta en una sola historia lo que
+        cuentan varios medios.
+      </p>
+
+      <Apartado titulo="De dónde salen las noticias">
+        <p>
+          Un programa revisa los medios cada seis horas y los canales de YouTube
+          una vez al día. Solo entra lo que trata sobre todo de IA.
+        </p>
+        {fuentes.medios.length > 0 && (
+          <p>En el último mes han entrado noticias de {listar(fuentes.medios)}.</p>
+        )}
+        {fuentes.canales.length > 0 && (
+          <p>Y videos de {listar(fuentes.canales)}.</p>
+        )}
+      </Apartado>
+
+      <Apartado titulo="Cómo se resumen">
+        <p>
+          Un modelo de IA abierto, normalmente GPT-OSS 120B, lee el artículo o la
+          transcripción del video, escribe un resumen de entre 80 y 150 palabras
+          y elige la categoría.
+        </p>
+        <p>
+          De los textos largos solo lee el principio, unas 2.000 palabras. Si un
+          video no tiene transcripción, se basa en su descripción.
+        </p>
+        <p>
+          <b>Ninguna persona revisa los resúmenes antes de publicarlos.</b> Si el
+          modelo ha tenido que deducir algo, o el original era ambiguo, la noticia
+          lleva el aviso “Compruébalo en la fuente”. Aun sin aviso puede haber
+          errores: antes de citar un dato, léelo en el original, que está enlazado
+          en cada noticia.
+        </p>
+      </Apartado>
+
+      <Apartado titulo="Cómo se agrupan">
+        <p>
+          Cuando varios medios publican textos muy parecidos en la misma semana,
+          la lista enseña el más reciente y dice quién más lo cuenta. La
+          comparación es automática, así que a veces une noticias que no son la
+          misma.
+        </p>
+      </Apartado>
+
+      <Apartado titulo="Cómo seguirlo">
+        <p>
+          Puedes recibir los lunes la{" "}
+          <Enlace href="/suscribirse">newsletter</Enlace>, con las diez historias
+          que más medios han contado en la semana, o añadir el{" "}
+          <Enlace href="/feed.xml">RSS</Enlace> a tu lector.
+        </p>
+      </Apartado>
+
+      <Apartado titulo="Atajos de teclado">
+        <p>
+          En la lista de noticias, <Tecla>/</Tecla> lleva al buscador,{" "}
+          <Tecla>j</Tecla> a la noticia siguiente y <Tecla>k</Tecla> a la anterior.
+        </p>
+        <ShortcutsSwitch />
+      </Apartado>
+
+      <Apartado titulo="Quién lo hace">
+        <p>
+          {RESPONSABLE.nombre}. Si ves un error o quieres proponer una fuente,
+          escribe a{" "}
+          <Enlace href={`mailto:${RESPONSABLE.email}`}>{RESPONSABLE.email}</Enlace>.
+        </p>
+      </Apartado>
+    </Prose>
+  );
+}
+
+function listar(fuentes: string[]): string {
+  return new Intl.ListFormat("es").format(fuentes.map(nombreFuente));
+}
+
+function Tecla({ children }: { children: ReactNode }) {
+  return (
+    <kbd className="rounded border border-field px-1.5 py-0.5 font-mono text-sm">
+      {children}
+    </kbd>
+  );
+}

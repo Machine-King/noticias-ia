@@ -1,16 +1,13 @@
 "use client";
 
-import Image from "next/image";
-import { useEffect, useState } from "react";
-
-import { AlertIcon, PlayIcon } from "@/components/icons";
-import { formatRelativeDate } from "@/lib/format";
-import { isRead } from "@/lib/readState";
-import {
-  CATEGORIA_COLOR,
-  CATEGORIA_LABEL,
-  type Resumen,
-} from "@/lib/supabase";
+import { CoverImage } from "@/components/CoverImage";
+import { Highlight } from "@/components/Highlight";
+import { AlertIcon } from "@/components/icons";
+import { SourceCount } from "@/components/SourceCount";
+import { StoryMeta } from "@/components/StoryMeta";
+import { fragmento } from "@/lib/busqueda";
+import { nombreFuente, type Cobertura, type Resumen } from "@/lib/noticias";
+import { useIsRead } from "@/lib/useIsRead";
 
 const enumeracion = new Intl.ListFormat("es");
 
@@ -18,124 +15,93 @@ const enumeracion = new Intl.ListFormat("es");
  *  titular; en escritorio, en una columna a su izquierda. */
 export function NewsCard({
   item,
-  fuentes = [],
+  otras = [],
+  heading: Heading = "h3",
+  pattern,
+  marca,
   priority = false,
 }: {
   item: Resumen;
-  /** Todos los medios que cubren la historia, incluido el de esta noticia. */
-  fuentes?: string[];
+  /** Cómo la cuentan los demás medios. */
+  otras?: Cobertura[];
+  heading?: "h2" | "h3";
+  /** Lo buscado, para marcarlo. */
+  pattern: RegExp | null;
+  /** Rótulo sobre la línea que la separa de la anterior. */
+  marca?: string;
   priority?: boolean;
 }) {
-  const isVideo = item.tipo === "video";
-  const [imgFailed, setImgFailed] = useState(false);
-  const [read, setRead] = useState(false);
-  const showImage = !!item.imagen_url && !imgFailed;
+  const read = useIsRead(item.id);
 
   // Hasta tres medios con su nombre; si hay más, «Xataka, ABC y 2 más».
-  const otras = fuentes.filter((f) => f !== item.fuente);
+  const nombres = otras.map((o) => nombreFuente(o.fuente));
   const nombradas =
-    otras.length > 3
-      ? [...otras.slice(0, 2), `${otras.length - 2} más`]
-      : otras;
-
-  useEffect(() => {
-    const sync = () => setRead(isRead(item.id));
-    sync();
-    // Al volver de la ficha, el navegador puede restaurar esta página tal
-    // como estaba, sin montar de nuevo la noticia.
-    window.addEventListener("pageshow", sync);
-    return () => window.removeEventListener("pageshow", sync);
-  }, [item.id]);
+    nombres.length > 3
+      ? [...nombres.slice(0, 2), `${nombres.length - 2} más`]
+      : nombres;
 
   return (
-    <li className="group relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 border-t border-border py-4 lg:grid-cols-[10rem_minmax(0,1fr)_auto] lg:grid-rows-[auto_1fr] lg:gap-x-6">
-      <div className="col-span-2 mb-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-fg lg:col-span-1 lg:row-span-2 lg:mb-0 lg:flex-col lg:items-start lg:pt-1">
-        {item.fuente && (
-          <span className="font-medium text-fg-soft">{item.fuente}</span>
-        )}
-        <span className="flex items-center gap-x-1.5">
-          {item.published_at && (
-            <>
-              <span className="lg:hidden" aria-hidden>
-                ·
-              </span>
-              <time dateTime={item.published_at}>
-                {formatRelativeDate(item.published_at)}
-              </time>
-            </>
-          )}
-          {isVideo && (
-            <>
-              <span aria-hidden>·</span>
-              <span className="flex items-center gap-1">
-                <PlayIcon className="h-3 w-3" />
-                Video
-              </span>
-            </>
-          )}
-          {read && (
-            <>
-              <span aria-hidden>·</span>
-              <span>Leído</span>
-            </>
-          )}
-        </span>
-        {item.categoria && (
-          <span
-            className={`ml-auto rounded-md border px-2 py-0.5 font-medium lg:ml-0 ${
-              CATEGORIA_COLOR[item.categoria]
-            }`}
-          >
-            {CATEGORIA_LABEL[item.categoria]}
-          </span>
-        )}
-      </div>
+    <li
+      className={`group relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 border-t pb-4 sm:grid-rows-[auto_auto_1fr] lg:grid-cols-[10rem_minmax(0,1fr)_auto] lg:grid-rows-[auto_1fr] lg:gap-x-6 ${
+        marca ? "mt-2 border-field pt-5" : "border-border pt-4"
+      }`}
+    >
+      {marca && (
+        <p className="absolute left-0 top-0 -translate-y-1/2 bg-bg pr-3 text-xs font-medium text-fg-strong">
+          {marca}
+        </p>
+      )}
 
-      <h2
-        className={`max-w-3xl text-base font-semibold leading-snug tracking-tight sm:text-lg sm:leading-snug ${
+      <StoryMeta
+        item={item}
+        read={read}
+        className="col-span-2 mb-1.5 lg:col-span-1 lg:row-span-2 lg:mb-0 lg:pt-1"
+      />
+
+      <Heading
+        className={`max-w-3xl text-pretty text-base font-semibold leading-snug tracking-tight sm:text-lg sm:leading-snug ${
           read ? "text-muted-fg" : "text-fg-strong"
         }`}
       >
         {/* El enlace es solo el titular, pero se puede pulsar toda la fila. */}
         <a
           href={`/noticia/${item.id}`}
-          className="decoration-1 underline-offset-4 after:absolute after:-inset-x-2 after:inset-y-0 after:rounded-lg focus:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-fg-strong group-hover:underline"
+          // Adonde lleva «Ir a donde lo dejaste».
+          id={marca && "visto"}
+          data-story
+          className={`decoration-1 underline-offset-4 after:absolute after:-inset-x-2 after:inset-y-0 after:rounded-lg focus:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-fg-strong group-hover:underline ${
+            marca ? "scroll-mt-36" : "scroll-mt-28"
+          }`}
         >
-          {item.titulo}
+          <Highlight text={item.titulo} pattern={pattern} />
         </a>
-      </h2>
+      </Heading>
 
-      {showImage && (
-        <div className="pointer-events-none relative h-16 w-24 overflow-hidden rounded-lg bg-muted lg:row-span-2 lg:h-[4.5rem] lg:w-32">
-          <Image
-            src={item.imagen_url!}
-            alt=""
-            fill
-            sizes="128px"
-            priority={priority}
-            loading={priority ? undefined : "lazy"}
-            onError={() => setImgFailed(true)}
-            className={`object-cover ${read ? "opacity-60" : ""}`}
-          />
-        </div>
+      {item.imagen_url && (
+        <CoverImage
+          src={item.imagen_url}
+          sizes="128px"
+          priority={priority}
+          className={`pointer-events-none h-16 w-24 rounded-lg sm:row-span-2 lg:h-[4.5rem] lg:w-32 ${
+            read ? "opacity-60" : ""
+          }`}
+        />
       )}
 
-      <div className="col-span-2 mt-1.5 lg:col-span-1 lg:col-start-2 lg:mt-1">
+      <div className="col-span-2 mt-1.5 sm:col-span-1 sm:col-start-1 sm:mt-1 lg:col-start-2">
         {item.needs_review && (
           <p className="mb-1 flex items-center gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-300">
             <AlertIcon className="h-3.5 w-3.5" />
-            Pendiente de revisión
+            Compruébalo en la fuente
           </p>
         )}
-        <p className="line-clamp-2 max-w-[75ch] text-sm leading-relaxed text-muted-fg">
-          {item.resumen}
+        <p className="line-clamp-2 max-w-[62ch] text-sm leading-relaxed text-muted-fg">
+          <Highlight text={fragmento(item.resumen, pattern)} pattern={pattern} />
         </p>
-        {fuentes.length > 1 && (
+        {otras.length > 0 && (
           <p className="mt-2 text-sm text-fg-soft">
-            <span className="mr-2 whitespace-nowrap rounded bg-primary-soft px-1.5 py-0.5 text-xs font-semibold text-primary-fg">
-              {fuentes.length} fuentes
-            </span>
-            También en {enumeracion.format(nombradas)}
+            <SourceCount total={otras.length + 1} /> También en{" "}
+            {enumeracion.format(nombradas)}
           </p>
         )}
       </div>

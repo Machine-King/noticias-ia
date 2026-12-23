@@ -9,8 +9,8 @@
  * de Vercel. Esto puede tardar ~5-10 s la primera vez (cold start).
  */
 
+import type { Resumen } from "./noticias";
 import { searchSemantic, type SemanticFilters } from "./queries";
-import type { Resumen } from "./supabase";
 
 const MODEL_ID = "Xenova/paraphrase-multilingual-MiniLM-L12-v2";
 

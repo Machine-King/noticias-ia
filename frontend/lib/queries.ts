@@ -1,78 +1,83 @@
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
 
-import { supabase, type Categoria, type Resumen } from "./supabase";
+import { limpiarBusqueda } from "./busqueda";
+import type { Cobertura, Filtros, Resumen } from "./noticias";
+import type { Fila } from "./opciones";
+import { supabase } from "./supabase";
+import { MARGEN } from "./visitas";
 
-export type Filters = {
-  tipo?: "noticia" | "video";
-  fuente?: string;
-  categoria?: Categoria;
-  q?: string;
+const DAY = 24 * 3600 * 1000;
+
+// Un grupo puede juntar textos de meses distintos sobre un mismo tema. Solo
+// cuentan la misma historia los publicados con una semana de margen, como
+// LOOKBACK_DAYS en backend/dedup.py.
+const MISMA_HISTORIA = 7 * DAY;
+
+export type Filters = Filtros & {
   page?: number;
   pageSize?: number;
-  /** Si true, agrupa items con el mismo cluster_id (mostrando solo el más reciente). */
-  groupClusters?: boolean;
 };
 
 /** Filtros que también acepta la búsqueda semántica. */
-export type SemanticFilters = Pick<Filters, "tipo" | "fuente" | "categoria">;
+export type SemanticFilters = Pick<Filtros, "tipo" | "fuente" | "categoria">;
 
 export type FetchResult = {
   rows: Resumen[];
   count: number;
 };
 
+/** Una página de la lista, con solo lo más reciente de cada historia. */
 export async function fetchResumenes(filters: Filters = {}): Promise<FetchResult> {
   const pageSize = filters.pageSize ?? 24;
   const page = filters.page ?? 1;
-  const term = filters.q?.trim().replace(/[%_]/g, "");
 
-  // Cuando agrupamos clusters, llamamos a la RPC que hace DISTINCT ON
-  // en SQL y devuelve total_count tras el agrupamiento. Antes hacíamos
-  // collapseClusters en JS y el count quedaba desincronizado.
-  if (filters.groupClusters) {
-    const { data, error } = await supabase.rpc("fetch_resumenes_grouped", {
-      p_tipo: filters.tipo ?? null,
-      p_fuente: filters.fuente ?? null,
-      p_categoria: filters.categoria ?? null,
-      p_q: term || null,
-      p_limit: pageSize,
-      p_offset: (page - 1) * pageSize,
-    });
-    if (error) throw error;
-    const rows = (data ?? []) as Array<Resumen & { total_count: number }>;
-    const count = rows[0]?.total_count ?? 0;
-    // Eliminamos total_count de cada fila antes de devolver.
-    const cleanRows = rows.map(({ total_count: _total_count, ...rest }) => rest as Resumen);
-    return { rows: cleanRows, count };
-  }
-
-  // Sin agrupamiento: query directo con count estimated.
-  const from = (page - 1) * pageSize;
-  const to = from + pageSize - 1;
-
-  let query = supabase
-    .from("resumenes")
-    .select("*", { count: "estimated" })
-    .order("published_at", { ascending: false, nullsFirst: false })
-    .order("created_at", { ascending: false });
-
-  if (filters.tipo) query = query.eq("tipo", filters.tipo);
-  if (filters.fuente) query = query.eq("fuente", filters.fuente);
-  if (filters.categoria) query = query.eq("categoria", filters.categoria);
-  if (term) {
-    query = query.or(`titulo.ilike.%${term}%,resumen.ilike.%${term}%`);
-  }
-
-  const { data, count, error } = await query.range(from, to);
+  // La RPC agrupa en SQL y devuelve total_count tras el agrupamiento. Agrupar
+  // en JS dejaba el total desincronizado con lo que se ve.
+  const { data, error } = await supabase.rpc("fetch_resumenes_grouped", {
+    p_tipo: filters.tipo ?? null,
+    p_fuente: filters.fuente ?? null,
+    p_categoria: filters.categoria ?? null,
+    p_q: limpiarBusqueda(filters.q) || null,
+    p_limit: pageSize,
+    p_offset: (page - 1) * pageSize,
+  });
   if (error) throw error;
-  return { rows: (data ?? []) as Resumen[], count: count ?? 0 };
+  const rows = (data ?? []) as Array<Resumen & { total_count: number }>;
+  const count = rows[0]?.total_count ?? 0;
+  // Eliminamos total_count de cada fila antes de devolver.
+  const cleanRows = rows.map(({ total_count: _total_count, ...rest }) => rest as Resumen);
+  return { rows: cleanRows, count };
+}
+
+/** Cuándo entró cada historia reciente, en el orden de la lista. Con ello, el
+ *  navegador cuenta las que son nuevas desde la visita anterior. */
+export async function fetchEntradas(filtros: Filtros): Promise<number[] | null> {
+  let consulta = supabase
+    .from("resumenes")
+    .select("cluster_id, created_at")
+    .gte("published_at", iso(Date.now() - MARGEN));
+  for (const clave of ["tipo", "fuente", "categoria"] as const) {
+    const valor = filtros[clave];
+    if (valor) consulta = consulta.eq(clave, valor);
+  }
+  const { data, error } = await consulta
+    .order("published_at", { ascending: false })
+    .order("created_at", { ascending: false });
+  if (error) {
+    // Es un dato añadido: sin él, la lista se sigue pudiendo leer.
+    console.error("No se pudo leer cuándo entró cada historia:", error);
+    return null;
+  }
+  return collapseClusters(data).map((r) => Date.parse(r.created_at));
 }
 
 /** Devuelve solo el primer item de cada cluster (el más reciente, por orden previo). */
-export function collapseClusters(rows: Resumen[]): Resumen[] {
+export function collapseClusters<T extends { cluster_id: number | null }>(
+  rows: T[]
+): T[] {
   const seen = new Set<number>();
-  const out: Resumen[] = [];
+  const out: T[] = [];
   for (const row of rows) {
     if (row.cluster_id == null) {
       out.push(row);
@@ -85,99 +90,204 @@ export function collapseClusters(rows: Resumen[]): Resumen[] {
   return out;
 }
 
-/** Medios que cubren cada historia, por cluster_id. Va aparte de la lista para
- *  contarlos todos: al filtrar por una fuente, la lista solo trae esa. */
-export async function fetchFuentesPorHistoria(
+/** Cómo cuentan cada noticia los demás medios, por id y con un texto por medio.
+ *  Va aparte de la lista para no perder ninguno: al filtrar por una fuente, la
+ *  lista solo trae esa. */
+export async function fetchCoberturas(
   rows: Resumen[]
-): Promise<Map<number, string[]>> {
-  const porHistoria = new Map<number, string[]>();
-  const ids = rows.flatMap((row) => row.cluster_id ?? []);
-  if (ids.length === 0) return porHistoria;
+): Promise<Map<number, Cobertura[]>> {
+  const coberturas = new Map<number, Cobertura[]>();
+  const agrupadas = rows.filter((r) => r.cluster_id != null && r.published_at);
+  if (agrupadas.length === 0) return coberturas;
 
+  const fechas = agrupadas.map((r) => Date.parse(r.published_at!));
   const { data, error } = await supabase
     .from("resumenes")
-    .select("cluster_id, fuente")
-    .in("cluster_id", ids)
+    .select("id, titulo, fuente, published_at, cluster_id")
+    .in("cluster_id", agrupadas.map((r) => r.cluster_id))
     .not("fuente", "is", null)
-    .order("published_at", { ascending: false, nullsFirst: false });
+    .gte("published_at", iso(Math.min(...fechas) - MISMA_HISTORIA))
+    .lte("published_at", iso(Math.max(...fechas) + MISMA_HISTORIA))
+    .order("published_at", { ascending: false });
   if (error) {
     // Es un dato añadido: sin él, la lista se sigue pudiendo leer.
     console.error("No se pudieron leer las fuentes de cada historia:", error);
-    return porHistoria;
+    return coberturas;
   }
-  for (const { cluster_id, fuente } of data) {
-    const fuentes = porHistoria.get(cluster_id) ?? [];
-    if (!fuentes.includes(fuente)) {
-      porHistoria.set(cluster_id, [...fuentes, fuente]);
+
+  for (const row of agrupadas) {
+    const otras = new Map<string, Cobertura>();
+    for (const { cluster_id, ...otra } of data) {
+      const separacion = Date.parse(otra.published_at) - Date.parse(row.published_at!);
+      if (
+        cluster_id === row.cluster_id &&
+        otra.fuente !== row.fuente &&
+        Math.abs(separacion) <= MISMA_HISTORIA &&
+        !otras.has(otra.fuente)
+      ) {
+        otras.set(otra.fuente, otra);
+      }
     }
+    if (otras.size > 0) coberturas.set(row.id, [...otras.values()]);
   }
-  return porHistoria;
+  return coberturas;
 }
 
 // React.cache deduplica las llamadas con los mismos argumentos en una
 // sola request. La página /noticia/[id] llama a fetchResumen tanto en
 // generateMetadata como en el render principal: sin cache son 2 queries
 // idénticas a Supabase, con cache es 1.
-export const fetchClusterMembers = cache(
-  async (clusterId: number): Promise<Resumen[]> => {
-    const { data, error } = await supabase
-      .from("resumenes")
-      .select("*")
-      .eq("cluster_id", clusterId)
-      .order("published_at", { ascending: false, nullsFirst: false });
-    if (error) return [];
-    return (data ?? []) as Resumen[];
-  }
-);
-
 export const fetchResumen = cache(
   async (id: number): Promise<Resumen | null> => {
     const { data, error } = await supabase
       .from("resumenes")
       .select("*")
       .eq("id", id)
-      .single();
-    if (error) return null;
-    return data as Resumen;
+      .maybeSingle();
+    // Que falle la base de datos no es que la noticia no exista: sin lanzarlo,
+    // saldría la página de «ya no está».
+    if (error) throw error;
+    return data;
   }
 );
 
-// Cacheamos las fuentes 1 hora: cambian raramente (al editar sources.py)
-// y traer toda la columna en cada render de la home era O(N) en filas.
-const readFuentes = unstable_cache(
-  async (): Promise<string[]> => {
-    const set = new Set<string>();
+/** La noticia que sigue a esta en la lista, para leer una detrás de otra. */
+export async function fetchSiguiente(item: Resumen): Promise<Cobertura | null> {
+  if (!item.published_at) return null;
+  const { data: candidatas, error } = await supabase
+    .from("resumenes")
+    .select("id, titulo, fuente, published_at, cluster_id")
+    .lt("published_at", item.published_at)
+    .order("published_at", { ascending: false })
+    .limit(20);
+  if (error) {
+    console.error("No se pudo leer la siguiente noticia:", error);
+    return null;
+  }
+
+  // La lista solo enseña lo más reciente de cada historia: hay que saltarse las
+  // que ya han salido más arriba, incluida esta.
+  const { data: anteriores } = await supabase
+    .from("resumenes")
+    .select("cluster_id")
+    .in("cluster_id", candidatas.flatMap((c) => c.cluster_id ?? []))
+    .gte("published_at", item.published_at);
+  const yaVistas = new Set(anteriores?.map((a) => a.cluster_id));
+  return candidatas.find((c) => !yaVistas.has(c.cluster_id)) ?? null;
+}
+
+export type Destacada = { item: Resumen; fuentes: number };
+
+/** Las historias de la última semana que más medios han contado y, a igualdad,
+ *  las más recientes. Es lo que envía la newsletter de los lunes. */
+export async function fetchDestacadas(limit = 10): Promise<Destacada[]> {
+  const { data, error } = await supabase
+    .from("resumenes")
+    .select("id, fuente, cluster_id, needs_review")
+    .gte("published_at", iso(Date.now() - 7 * DAY))
+    .order("published_at", { ascending: false });
+  if (error) throw error;
+
+  const historias = new Map<
+    number,
+    { id: number; dudosa: boolean; fuentes: Set<string> }
+  >();
+  for (const row of data) {
+    const clave = row.cluster_id ?? -row.id;
+    let historia = historias.get(clave);
+    if (!historia) {
+      historia = { id: row.id, dudosa: row.needs_review, fuentes: new Set() };
+      historias.set(clave, historia);
+    }
+    // La representa su texto más reciente o, si lleva aviso, otro que no.
+    if (historia.dudosa && !row.needs_review) {
+      historia.id = row.id;
+      historia.dudosa = false;
+    }
+    if (row.fuente) historia.fuentes.add(row.fuente);
+  }
+
+  const orden = [...historias.values()].sort(
+    (a, b) => b.fuentes.size - a.fuentes.size
+  );
+  // Las que llevan aviso solo entran si, sin ellas, el correo saldría casi vacío.
+  const fiables = orden.filter((h) => !h.dudosa);
+  const elegidas = (fiables.length >= 3 ? fiables : orden).slice(0, limit);
+
+  const { data: items, error: errorItems } = await supabase
+    .from("resumenes")
+    .select("*")
+    .in("id", elegidas.map((h) => h.id));
+  if (errorItems) throw errorItems;
+  return elegidas.flatMap(({ id, fuentes }) => {
+    const item = items.find((i) => i.id === id);
+    return item ? [{ item: item as Resumen, fuentes: fuentes.size }] : [];
+  });
+}
+
+/** Medios y canales con algo publicado aquí en el último mes. */
+export async function fetchFuentesRecientes(): Promise<{
+  medios: string[];
+  canales: string[];
+}> {
+  const { data, error } = await supabase
+    .from("resumenes")
+    .select("fuente, tipo")
+    .not("fuente", "is", null)
+    .gte("created_at", iso(Date.now() - 30 * DAY))
+    .order("id", { ascending: false })
+    .limit(1000);
+  if (error) throw error;
+  const deTipo = (tipo: string) =>
+    [...new Set(data.filter((r) => r.tipo === tipo).map((r) => r.fuente as string))]
+      .sort((a, b) => a.localeCompare(b, "es"));
+  return { medios: deTipo("noticia"), canales: deTipo("video") };
+}
+
+// Leer toda la tabla en cada visita sería lento. Se guarda con la última noticia
+// como clave, así que se vuelve a leer en cuanto entra otra.
+const readCatalogo = unstable_cache(
+  async (_ultima: number): Promise<Fila[]> => {
+    const filas: Fila[] = [];
     // Supabase recorta cada respuesta (1000 filas por defecto) sin avisar:
     // pedimos páginas hasta que llegue una vacía.
-    for (let from = 0; ; ) {
+    for (;;) {
       const { data, error } = await supabase
         .from("resumenes")
-        .select("fuente")
+        .select("id, fuente, tipo, categoria, cluster_id")
         .not("fuente", "is", null)
         .order("id")
-        .range(from, from + 999);
-      // Lanzamos en vez de devolver []: así Next no cachea el fallo y sigue
-      // sirviendo la lista anterior.
+        .range(filas.length, filas.length + 999);
       if (error) throw error;
-      if (data.length === 0) break;
-      for (const row of data) {
-        if (row.fuente) set.add(row.fuente as string);
+      if (data.length === 0) return filas;
+      for (const r of data) {
+        filas.push([r.fuente, r.tipo, r.categoria, r.cluster_id ?? -r.id]);
       }
-      from += data.length;
     }
-    return Array.from(set).sort();
   },
-  ["fuentes-list"],
-  { revalidate: 3600 }
+  ["catalogo"],
+  { revalidate: 24 * 3600 }
 );
 
-/** Fuentes para el filtro. Si no se pueden leer, la web sigue sin la lista. */
-export async function fetchFuentes(): Promise<string[]> {
+/** Todas las noticias, resumidas para contarlas en los filtros, y cuándo entró
+ *  la última. Si no se pueden leer, la web sigue sin esos datos. */
+export async function fetchCatalogo(): Promise<{
+  filas: Fila[];
+  actualizado: string | null;
+}> {
   try {
-    return await readFuentes();
+    const { data, error } = await supabase
+      .from("resumenes")
+      .select("id, created_at")
+      .order("id", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) return { filas: [], actualizado: null };
+    return { filas: await readCatalogo(data.id), actualizado: data.created_at };
   } catch (err) {
-    console.error("No se pudo leer la lista de fuentes:", err);
-    return [];
+    console.error("No se pudo leer el catálogo:", err);
+    return { filas: [], actualizado: null };
   }
 }
 
@@ -204,4 +314,8 @@ export async function searchSemantic(
     return [];
   }
   return (data ?? []) as Resumen[];
+}
+
+function iso(ms: number): string {
+  return new Date(ms).toISOString();
 }

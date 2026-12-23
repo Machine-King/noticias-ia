@@ -1,14 +1,12 @@
 import type { Config } from "tailwindcss";
 
 // Tokens semánticos vía CSS vars: cambian automáticamente entre light
-// y dark al añadir/quitar la clase `dark` al <html>. Inspirado en HF.
+// y dark al añadir/quitar la clase `dark` al <html>.
 const config: Config = {
   darkMode: "class",
   content: [
     "./app/**/*.{js,ts,jsx,tsx,mdx}",
     "./components/**/*.{js,ts,jsx,tsx,mdx}",
-    // CATEGORIA_COLOR (lib/supabase.ts) también contiene clases.
-    "./lib/**/*.{js,ts,jsx,tsx,mdx}",
   ],
   theme: {
     extend: {
@@ -16,6 +14,7 @@ const config: Config = {
         bg: "rgb(var(--bg) / <alpha-value>)",
         surface: "rgb(var(--surface) / <alpha-value>)",
         border: "rgb(var(--border) / <alpha-value>)",
+        field: "rgb(var(--field) / <alpha-value>)",
         muted: {
           DEFAULT: "rgb(var(--muted) / <alpha-value>)",
           fg: "rgb(var(--muted-fg) / <alpha-value>)",
@@ -32,15 +31,8 @@ const config: Config = {
         },
       },
       fontFamily: {
-        sans: [
-          "ui-sans-serif",
-          "system-ui",
-          "-apple-system",
-          "Segoe UI",
-          "Roboto",
-          "Inter",
-          "sans-serif",
-        ],
+        // Schibsted Grotesk, cargada en app/layout.tsx.
+        sans: ["var(--font-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
         mono: [
           "ui-monospace",
           "SFMono-Regular",

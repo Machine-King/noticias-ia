@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
 
+import { Apartado, Enlace, Prose } from "@/components/Prose";
 import { RESPONSABLE } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -12,10 +12,7 @@ export const metadata: Metadata = {
 
 export default function PrivacidadPage() {
   return (
-    <article className="mx-auto max-w-[65ch] leading-relaxed text-fg">
-      <h1 className="mb-3 text-3xl font-bold tracking-tight text-fg-strong sm:text-4xl">
-        Privacidad
-      </h1>
+    <Prose titulo="Privacidad">
       <p>
         Puedes leer Noticias IA sin registrarte. Solo guardamos tu correo si te
         suscribes a la newsletter.
@@ -61,12 +58,13 @@ export default function PrivacidadPage() {
           sin cookies y con un código anónimo que se descarta a las 24 horas.
         </p>
         <p>
-          El tema claro u oscuro y las noticias que ya has abierto se guardan en
-          tu navegador, y no salen de él.
+          El tema claro u oscuro, si usas los atajos de teclado, las noticias que
+          ya has abierto y la fecha de tu última visita se guardan en tu
+          navegador, y no salen de él.
         </p>
         <p>
-          Las páginas de video cargan el reproductor de YouTube, que puede usar
-          sus propias cookies. Se rigen por la{" "}
+          Los videos son de YouTube. Su reproductor no se carga hasta que lo
+          pulsas y, a partir de ahí, puede guardar datos en tu navegador según la{" "}
           <Enlace href="https://policies.google.com/privacy?hl=es">
             política de privacidad de Google
           </Enlace>
@@ -88,34 +86,6 @@ export default function PrivacidadPage() {
           .
         </p>
       </Apartado>
-    </article>
-  );
-}
-
-function Apartado({
-  titulo,
-  children,
-}: {
-  titulo: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className="mt-8 space-y-3">
-      <h2 className="text-lg font-semibold tracking-tight text-fg-strong">
-        {titulo}
-      </h2>
-      {children}
-    </section>
-  );
-}
-
-function Enlace({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <a
-      href={href}
-      className="underline underline-offset-2 hover:text-fg-strong"
-    >
-      {children}
-    </a>
+    </Prose>
   );
 }

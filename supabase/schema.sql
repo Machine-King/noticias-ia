@@ -93,6 +93,10 @@ grant select, insert on public.descartados to service_role;
 -- real de cards visibles. Esta RPC hace el DISTINCT ON cluster_id en
 -- Postgres y devuelve también el total post-agrupamiento (vía window
 -- function count() over()).
+--
+-- p_q encuentra los textos que contienen todas sus palabras, en cualquier
+-- orden y sin mirar tildes. La ñ sí cuenta: «año» no es «ano». La web marca
+-- lo encontrado con la misma regla (frontend/lib/busqueda.ts).
 create or replace function public.fetch_resumenes_grouped(
     p_tipo      text default null,
     p_fuente    text default null,
@@ -121,7 +125,14 @@ returns table (
 )
 language sql stable
 as $$
-    with grouped as (
+    with palabras as materialized (
+        select palabra
+        from regexp_split_to_table(
+            translate(lower(coalesce(p_q, '')), 'áéíóúü', 'aeiouu'), '\s+'
+        ) palabra
+        where palabra <> ''
+    ),
+    grouped as (
         -- DISTINCT ON con coalesce(cluster_id, -id): los items sin cluster
         -- mantienen su propio "grupo" virtual (-id es único por fila).
         select distinct on (coalesce(r.cluster_id, -r.id))
@@ -133,10 +144,13 @@ as $$
         where (p_tipo      is null or r.tipo = p_tipo)
           and (p_fuente    is null or r.fuente = p_fuente)
           and (p_categoria is null or r.categoria = p_categoria)
-          and (p_q is null or (
-                r.titulo  ilike '%' || p_q || '%'
-                or r.resumen ilike '%' || p_q || '%'
-              ))
+          and not exists (
+                select 1 from palabras p
+                where strpos(
+                    translate(lower(r.titulo || ' ' || r.resumen), 'áéíóúü', 'aeiouu'),
+                    p.palabra
+                ) = 0
+              )
         order by coalesce(r.cluster_id, -r.id),
                  r.published_at desc nulls last,
                  r.created_at desc
