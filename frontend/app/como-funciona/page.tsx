@@ -10,7 +10,7 @@ import { RESPONSABLE } from "@/lib/site";
 export const metadata: Metadata = {
   title: "Cómo funciona",
   description:
-    "De dónde salen las noticias, cómo se resumen con IA, cómo se agrupan y quién hace Noticias IA.",
+    "De dónde salen las noticias, cómo se resumen y se eligen con IA, y quién hace Noticias IA.",
   alternates: { canonical: "/como-funciona" },
 };
 
@@ -74,12 +74,30 @@ export default async function ComoFuncionaPage() {
         </p>
       </Apartado>
 
+      <Apartado id="utiles" titulo="Cómo se elige lo más útil">
+        <p>
+          La portada abre con hasta cinco historias de los dos últimos días que
+          pueden servir a quien trabaja con IA. Primero va la que más medios
+          cuentan, si no viene de días atrás; después, las más recientes. Las de
+          opinión no suben.
+        </p>
+        <p>
+          Las eligen dos modelos de IA abiertos a partir de 100 noticias que quien
+          lleva la web marcó a mano como útiles o no. Es una predicción y a veces
+          falla, por eso no se esconde nada: el resto sigue debajo, por fecha.
+        </p>
+        <p>
+          La <Enlace href="/suscribirse">newsletter</Enlace> de los lunes elige
+          igual entre lo de toda la semana: hasta diez historias, primero las que
+          más medios cuentan.
+        </p>
+      </Apartado>
+
       <Apartado titulo="Cómo seguirlo">
         <p>
           Puedes recibir los lunes la{" "}
-          <Enlace href="/suscribirse">newsletter</Enlace>, con las diez historias
-          que más medios han contado en la semana, o añadir el{" "}
-          <Enlace href="/feed.xml">RSS</Enlace> a tu lector.
+          <Enlace href="/suscribirse">newsletter</Enlace>, con lo más útil de la
+          semana, o añadir el <Enlace href="/feed.xml">RSS</Enlace> a tu lector.
         </p>
       </Apartado>
 

@@ -48,6 +48,23 @@ export type Cobertura = {
   published_at: string;
 };
 
+// «OpenAI», «GPT-6.2», «5.6»: palabras con mayúscula de cuatro letras o más, y
+// números de versión.
+const NOMBRES = /\p{Lu}[\p{L}\d.-]{2,}[\p{L}\d]|\d+\.\d+/gu;
+
+/** Si dos noticias son la misma historia o tratan de lo mismo: comparten la
+ *  mitad de los nombres y versiones del titular, y al menos dos. */
+export function mismoTema(a: Resumen, b: Resumen): boolean {
+  if (mismaHistoria(a, b)) return true;
+  const [x, y] = [a, b].map(({ titulo }) => new Set(titulo.match(NOMBRES)));
+  const comunes = [...x].filter((nombre) => y.has(nombre)).length;
+  return comunes >= 2 && comunes >= (x.size + y.size) / 3;
+}
+
+export function mismaHistoria(a: Resumen, b: Resumen): boolean {
+  return a.id === b.id || (a.cluster_id != null && a.cluster_id === b.cluster_id);
+}
+
 /** Filtros de la lista, tal como van en la dirección. */
 export type Filtros = {
   tipo?: Tipo;

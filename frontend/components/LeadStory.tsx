@@ -7,15 +7,17 @@ import { formatRelativeDate } from "@/lib/format";
 import { nombreFuente, type Cobertura, type Resumen } from "@/lib/noticias";
 import { useIsRead } from "@/lib/useIsRead";
 
-/** La historia que abre la portada: la que más medios cuentan, con el titular
- *  de cada uno. Usa las mismas columnas que la lista. En el móvil enseña menos,
- *  para que la segunda historia no quede lejos. */
+/** La historia que abre la portada: de las útiles, la que más medios cuentan,
+ *  con el titular de cada uno. Usa las mismas columnas que la lista. En el móvil
+ *  enseña menos, para que la segunda historia no quede lejos. */
 export function LeadStory({
   item,
   otras,
+  heading: Heading = "h2",
 }: {
   item: Resumen;
   otras: Cobertura[];
+  heading?: "h2" | "h3";
 }) {
   const read = useIsRead(item.id);
 
@@ -24,7 +26,7 @@ export function LeadStory({
       <div className="group relative grid lg:grid-cols-[10rem_minmax(0,1fr)_24rem] lg:gap-x-6">
         <StoryMeta item={item} read={read} className="mb-2 lg:mb-0 lg:pt-1.5" />
         <div>
-          <h2
+          <Heading
             className={`text-balance text-2xl font-bold leading-[1.15] tracking-tight sm:text-3xl sm:leading-[1.15] ${
               read ? "text-muted-fg" : "text-fg-strong"
             }`}
@@ -36,7 +38,7 @@ export function LeadStory({
             >
               {item.titulo}
             </a>
-          </h2>
+          </Heading>
           <p className="mt-3 line-clamp-2 leading-relaxed text-fg-soft sm:line-clamp-4">
             {item.resumen}
           </p>

@@ -221,14 +221,14 @@ Idioma original detectado: {lang or "desconocido"}
     return _validate(data)
 
 
-def ask_json(system: str, user: str, *, max_tokens: int) -> dict:
-    """Pregunta solo al modelo principal, sin azar, y devuelve su JSON.
+def ask_json(model: str, system: str, user: str, *, max_tokens: int) -> dict:
+    """Pregunta a un solo modelo, sin azar, y devuelve su JSON.
 
-    Es para lo que puede esperar a la próxima ejecución: sin modelos de
-    reserva, que aciertan menos al juzgar, y sin esperas largas.
+    Es para lo que puede esperar a la próxima ejecución: ni prueba con otro
+    modelo ni hace esperas largas.
     """
     content = _try_one_model(
-        os.environ.get("GROQ_MODEL", DEFAULT_MODEL),
+        model,
         [
             {"role": "system", "content": system},
             {"role": "user", "content": user},

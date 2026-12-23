@@ -9,9 +9,12 @@ import { patronBusqueda } from "@/lib/busqueda";
 import { POR_PAGINA, type Cobertura, type Resumen } from "@/lib/noticias";
 import { useNovedades } from "@/lib/useNovedades";
 
-export type Noticia = {
+export type Destacada = {
   item: Resumen;
   otras?: Cobertura[];
+};
+
+export type Noticia = Destacada & {
   /** Su puesto en la lista completa, desde 0. */
   puesto: number;
 };
@@ -24,12 +27,15 @@ export type Dia = {
 
 export function NewsList({
   lead,
+  destacadas,
   dias,
   q,
   page,
   entradas,
 }: {
-  lead?: Required<Noticia>;
+  lead?: Required<Destacada>;
+  /** Las útiles que van tras la principal. */
+  destacadas: Destacada[];
   dias: Dia[];
   q?: string;
   page: number;
@@ -39,7 +45,7 @@ export function NewsList({
   const pattern = useMemo(() => patronBusqueda(q), [q]);
   const novedades = useNovedades(entradas);
   const filas = dias.flatMap((d) => d.noticias);
-  const primeras = filas.slice(0, 5);
+  const primeras = [...destacadas, ...filas].slice(0, 5);
   // Con la que empieza lo que ya estaba en la visita anterior. En las páginas
   // siguientes no se marca: ya ha quedado atrás.
   const primeraVista =
@@ -50,13 +56,45 @@ export function NewsList({
   return (
     <>
       <Shortcuts />
-      {lead && <LeadStory item={lead.item} otras={lead.otras} />}
+      {destacadas.length > 0 && (
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 pb-2.5">
+          <h2 className="text-lg font-bold tracking-tight text-fg-strong">
+            Lo más útil para trabajar con IA
+          </h2>
+          <p className="text-sm text-muted-fg">
+            De los dos últimos días.{" "}
+            <a href="/como-funciona#utiles" className="link text-fg-soft">
+              Cómo se elige
+            </a>
+          </p>
+        </div>
+      )}
+      {lead && (
+        <LeadStory
+          item={lead.item}
+          otras={lead.otras}
+          heading={destacadas.length > 0 ? "h3" : "h2"}
+        />
+      )}
+      {destacadas.length > 0 && (
+        <ul role="list" className={`border-b border-border ${lead ? "mt-5" : ""}`}>
+          {destacadas.map((destacada) => (
+            <NewsCard
+              key={destacada.item.id}
+              item={destacada.item}
+              otras={destacada.otras}
+              pattern={null}
+              priority={primeras.includes(destacada)}
+            />
+          ))}
+        </ul>
+      )}
       {dias.map(({ rotulo, noticias }, i) => (
         <section key={rotulo ?? ""}>
           {rotulo && (
             <h2
               className={`pb-2.5 text-lg font-bold tracking-tight text-fg-strong ${
-                i === 0 && !lead ? "" : "pt-8"
+                i === 0 && !lead && destacadas.length === 0 ? "" : "pt-8"
               }`}
             >
               {rotulo}

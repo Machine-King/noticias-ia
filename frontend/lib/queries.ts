@@ -50,6 +50,29 @@ export async function fetchResumenes(filters: Filters = {}): Promise<FetchResult
   return { rows: cleanRows, count };
 }
 
+/** Lo de los dos últimos días que más puede servir a quien trabaja con IA, según
+ *  backend/judge.py, con lo más reciente primero y un texto por historia. Sin la
+ *  opinión: de lo que se votó a mano para ese control, es lo que menos servía. */
+export async function fetchUtiles(): Promise<Resumen[]> {
+  const { data, error } = await supabase
+    .from("resumenes")
+    // Sin el texto original ni el vector, que pesan más que todo lo demás.
+    .select(
+      "id, tipo, id_url, url_canonica, titulo, resumen, fuente, autor, imagen_url, categoria, lang, cluster_id, needs_review, published_at, created_at"
+    )
+    .eq("utilidad", "util")
+    .eq("needs_review", false)
+    .neq("categoria", "opinion")
+    .gte("published_at", iso(Date.now() - 2 * DAY))
+    .order("published_at", { ascending: false });
+  if (error) {
+    // Es un dato añadido: sin él, la lista se sigue pudiendo leer.
+    console.error("No se pudo leer lo más útil:", error);
+    return [];
+  }
+  return collapseClusters(data as Resumen[]);
+}
+
 /** Cuándo entró cada historia reciente, en el orden de la lista. Con ello, el
  *  navegador cuenta las que son nuevas desde la visita anterior. */
 export async function fetchEntradas(filtros: Filtros): Promise<number[] | null> {
@@ -178,31 +201,34 @@ export async function fetchSiguiente(item: Resumen): Promise<Cobertura | null> {
 
 export type Destacada = { item: Resumen; fuentes: number };
 
-/** Las historias de la última semana que más medios han contado y, a igualdad,
- *  las más recientes. Es lo que envía la newsletter de los lunes. */
+/** Lo que envía la newsletter de los lunes: las historias de la última semana que
+ *  pueden servir a quien trabaja con IA, elegidas como en `fetchUtiles`. Primero
+ *  van las que más medios han contado y, a igualdad, las más recientes. */
 export async function fetchDestacadas(limit = 10): Promise<Destacada[]> {
   const { data, error } = await supabase
     .from("resumenes")
-    .select("id, fuente, cluster_id, needs_review")
+    .select("id, fuente, categoria, cluster_id, needs_review, utilidad")
     .gte("published_at", iso(Date.now() - 7 * DAY))
     .order("published_at", { ascending: false });
   if (error) throw error;
 
   const historias = new Map<
     number,
-    { id: number; dudosa: boolean; fuentes: Set<string> }
+    { id: number; nivel: number; fuentes: Set<string> }
   >();
   for (const row of data) {
     const clave = row.cluster_id ?? -row.id;
+    const util = row.utilidad === "util" && row.categoria !== "opinion";
+    const nivel = row.needs_review ? 0 : util ? 2 : 1;
     let historia = historias.get(clave);
     if (!historia) {
-      historia = { id: row.id, dudosa: row.needs_review, fuentes: new Set() };
+      historia = { id: row.id, nivel, fuentes: new Set() };
       historias.set(clave, historia);
     }
-    // La representa su texto más reciente o, si lleva aviso, otro que no.
-    if (historia.dudosa && !row.needs_review) {
+    // La representa su texto más reciente entre los de mejor nivel.
+    if (nivel > historia.nivel) {
       historia.id = row.id;
-      historia.dudosa = false;
+      historia.nivel = nivel;
     }
     if (row.fuente) historia.fuentes.add(row.fuente);
   }
@@ -210,9 +236,13 @@ export async function fetchDestacadas(limit = 10): Promise<Destacada[]> {
   const orden = [...historias.values()].sort(
     (a, b) => b.fuentes.size - a.fuentes.size
   );
-  // Las que llevan aviso solo entran si, sin ellas, el correo saldría casi vacío.
-  const fiables = orden.filter((h) => !h.dudosa);
-  const elegidas = (fiables.length >= 3 ? fiables : orden).slice(0, limit);
+  // Las demás solo entran si, sin ellas, el correo saldría casi vacío. Y las que
+  // llevan aviso, las últimas.
+  const elegidas = (
+    [2, 1]
+      .map((nivel) => orden.filter((h) => h.nivel >= nivel))
+      .find((historias) => historias.length >= 3) ?? orden
+  ).slice(0, limit);
 
   const { data: items, error: errorItems } = await supabase
     .from("resumenes")

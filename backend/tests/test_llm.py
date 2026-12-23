@@ -326,12 +326,11 @@ class TestFallbackChain:
 
 
 class TestAskJson:
-    """Para juzgar solo vale el modelo principal, y puede esperar a otro día."""
+    """Para juzgar se pregunta a un modelo concreto, y puede esperar a otro día."""
 
     @pytest.fixture
     def groq(self, monkeypatch):
         """Cliente falso: guarda lo que se le pide y contesta `answer`."""
-        monkeypatch.delenv("GROQ_MODEL", raising=False)
         fake = SimpleNamespace(sent=[], answer='{"noticias": []}')
 
         def create(**request):
@@ -346,10 +345,11 @@ class TestAskJson:
         monkeypatch.setattr(llm, "_get_client", lambda: client)
         return fake
 
-    def test_asks_the_main_model_without_randomness(self, groq):
-        assert llm.ask_json("Preguntas", "Noticias", max_tokens=900) == {"noticias": []}
+    def test_asks_that_model_without_randomness(self, groq):
+        answer = llm.ask_json("un-modelo", "Preguntas", "Noticias", max_tokens=900)
+        assert answer == {"noticias": []}
         (request,) = groq.sent
-        assert request["model"] == DEFAULT_MODEL
+        assert request["model"] == "un-modelo"
         assert request["temperature"] == 0
         assert request["max_tokens"] == 900
 
@@ -361,5 +361,5 @@ class TestAskJson:
             body=None,
         )
         with pytest.raises(RateLimitExceeded):
-            llm.ask_json("Preguntas", "Noticias", max_tokens=900)
+            llm.ask_json("un-modelo", "Preguntas", "Noticias", max_tokens=900)
         assert len(groq.sent) == 1

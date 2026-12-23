@@ -53,7 +53,7 @@ MIN_WORDS_FEED = 300
 
 # Noticias que se juzgan como mucho en cada ejecución, para dejar cuota a los
 # resúmenes. Las que no caben esperan a la siguiente.
-MAX_JUDGED = 36
+MAX_JUDGED = 40
 
 
 def _setup_logging() -> None:
@@ -363,8 +363,6 @@ def judge_pending() -> str | None:
             if save_judgement(item_id, verdict):
                 judged += 1
                 useful += verdict["utilidad"] == "util"
-    except RateLimitExceeded as e:
-        log.warning("Sin cuota para juzgar más noticias (sugiere %.0fs)", e.wait_secs)
     except Exception:
         log.exception("Control de utilidad interrumpido")
 

@@ -86,7 +86,7 @@ function renderEmail(historias: Destacada[]): string {
   // Solo llevan aviso si esa semana casi no hay resúmenes sin él.
   const conAviso = historias.some(({ item }) => item.needs_review);
 
-  return `<!-- buttondown-editor-mode: fancy --><p>Las ${historias.length} historias que más medios han contado esta semana, con resúmenes generados con IA.</p>${
+  return `<!-- buttondown-editor-mode: fancy --><p>La semana para quien trabaja con IA, en ${historias.length} historias con resúmenes automáticos.</p>${
     conAviso
       ? "\n<p><strong>La IA ha deducido parte de algunos resúmenes.</strong> Antes de citarlos, compruébalos en la fuente original.</p>"
       : ""

@@ -5,16 +5,24 @@ import { Filters } from "@/components/Filters";
 import { CloseIcon } from "@/components/icons";
 import { ListLink, RetryButton } from "@/components/ListLink";
 import { ListStatus } from "@/components/ListStatus";
-import { NewsList, type Dia, type Noticia } from "@/components/NewsList";
+import {
+  NewsList,
+  type Destacada,
+  type Dia,
+  type Noticia,
+} from "@/components/NewsList";
 import { Pagination } from "@/components/Pagination";
 import { formatDay, formatRelativeDate } from "@/lib/format";
 import {
   CATEGORIA_LABEL,
   CATEGORIAS,
   listHref,
+  mismaHistoria,
+  mismoTema,
   nombreFuente,
   POR_PAGINA,
   type Filtros,
+  type Resumen,
 } from "@/lib/noticias";
 import { contarOpciones } from "@/lib/opciones";
 import {
@@ -23,12 +31,16 @@ import {
   fetchCoberturas,
   fetchEntradas,
   fetchResumenes,
+  fetchUtiles,
 } from "@/lib/queries";
 import { searchSemanticServer } from "@/lib/semantic";
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
 const TIPO_LABEL = { noticia: "Noticias", video: "Videos" };
+
+/** Historias que abren la portada, contando la principal. */
+const DESTACADAS = 5;
 
 function leer(searchParams: SearchParams): { filtros: Filtros; page: number } {
   // Un parámetro repetido llega como lista: vale el primero.
@@ -83,8 +95,9 @@ export default async function HomePage({
 }) {
   const { filtros, page } = leer(searchParams);
   const { q } = filtros;
+  const enPortada = page === 1 && describir(filtros).length === 0;
 
-  const [lista, catalogo, entradas] = await Promise.all([
+  const [lista, catalogo, entradas, utiles] = await Promise.all([
     fetchResumenes({ ...filtros, page, pageSize: POR_PAGINA }).catch((err) => {
       // Se avisa en el sitio de la lista, sin perder el buscador ni los filtros.
       console.error("No se pudo leer la lista:", err);
@@ -92,6 +105,7 @@ export default async function HomePage({
     }),
     fetchCatalogo(),
     q ? null : fetchEntradas(filtros),
+    enPortada ? fetchUtiles() : [],
   ]);
 
   // Una página que ya no existe: a la última que hay.
@@ -108,15 +122,24 @@ export default async function HomePage({
     parecidas = rows.length > 0;
   }
 
-  const coberturas = await fetchCoberturas(rows);
-  const noticias: Noticia[] = rows.map((item, i) => ({
+  const coberturas = await fetchCoberturas([...utiles, ...rows]);
+  const conCobertura = (item: Resumen): Destacada => ({
     item,
     otras: coberturas.get(item.id),
+  });
+  const noticias: Noticia[] = rows.map((item, i) => ({
+    ...conCobertura(item),
     puesto: (page - 1) * POR_PAGINA + i,
   }));
-  const enPortada = page === 1 && describir(filtros).length === 0;
-  const lead = enPortada ? elegirPrincipal(noticias) : undefined;
-  const resto = noticias.filter((n) => n !== lead);
+  // Si no hay ninguna útil, abre la más contada de toda la lista.
+  const lead = enPortada
+    ? elegirPrincipal(utiles.length > 0 ? utiles.map(conCobertura) : noticias)
+    : undefined;
+  const destacadas = elegirDestacadas(utiles.map(conCobertura), lead);
+  const arriba = lead ? [lead, ...destacadas] : destacadas;
+  const resto = noticias.filter(
+    (n) => !arriba.some((d) => mismaHistoria(d.item, n.item))
+  );
 
   return (
     <>
@@ -166,6 +189,7 @@ export default async function HomePage({
         ) : (
           <NewsList
             lead={lead}
+            destacadas={destacadas}
             dias={
               parecidas
                 ? [{ rotulo: "Historias de temas parecidos", noticias: resto }]
@@ -195,12 +219,12 @@ function contarResultados(q: string, total: number, parecidas: number): string {
   return parecidas ? `${texto} · ${parecidas} de temas parecidos` : texto;
 }
 
-/** La historia que más medios han contado en los dos últimos días. Tienen que ser
- *  la mayoría de los que la cuentan: si no, es de hace días y solo la trae arriba
- *  un texto suelto. Sin ninguna así, la portada no destaca nada. */
-function elegirPrincipal(noticias: Noticia[]): Required<Noticia> | undefined {
+/** De las historias dadas, la que más medios han contado en dos días. Tienen que
+ *  ser la mayoría de los que la cuentan: si no, es de hace días y solo la trae
+ *  arriba un texto suelto. Sin ninguna así, la portada no destaca nada. */
+function elegirPrincipal(noticias: Destacada[]): Required<Destacada> | undefined {
   const desde = Date.now() - 48 * 3600 * 1000;
-  let elegida: Required<Noticia> | undefined;
+  let elegida: Required<Destacada> | undefined;
   let max = 0;
   for (const noticia of noticias) {
     const { item, otras } = noticia;
@@ -208,11 +232,21 @@ function elegirPrincipal(noticias: Noticia[]): Required<Noticia> | undefined {
     const textos = [item, ...otras];
     const recientes = textos.filter((t) => Date.parse(t.published_at!) >= desde).length;
     if (recientes > max && recientes > textos.length / 2) {
-      elegida = noticia as Required<Noticia>;
+      elegida = { item, otras };
       max = recientes;
     }
   }
   return elegida;
+}
+
+/** Las útiles más recientes que acompañan a la principal, cada una de un tema. */
+function elegirDestacadas(utiles: Destacada[], lead?: Destacada): Destacada[] {
+  const elegidas = lead ? [lead] : [];
+  for (const util of utiles) {
+    if (elegidas.length === DESTACADAS) break;
+    if (!elegidas.some((e) => mismoTema(e.item, util.item))) elegidas.push(util);
+  }
+  return elegidas.slice(lead ? 1 : 0);
 }
 
 function agruparPorDia(noticias: Noticia[]): Dia[] {

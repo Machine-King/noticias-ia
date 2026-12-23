@@ -25,8 +25,8 @@ create table if not exists public.resumenes (
     cluster_id    bigint,                                  -- agrupa items que cubren la misma historia
     needs_review  boolean not null default false,          -- entidades del resumen no validadas en el original
     utilidad      text check (utilidad in ('util', 'contexto', 'ruido')), -- para quien trabaja con IA; null: sin juzgar
-    para_que      text,                                    -- qué puede hacer el lector con ella, solo si es útil
-    juicio        jsonb,                                   -- respuestas del modelo que deciden `utilidad`
+    para_que      text,                                    -- sin uso: la llenaba el primer control de utilidad
+    juicio        jsonb,                                   -- nota de 0 a 100 que decide `utilidad`, y la de cada modelo
     published_at  timestamptz,
     created_at    timestamptz not null default now()
 );

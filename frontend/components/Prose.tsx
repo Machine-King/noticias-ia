@@ -20,14 +20,17 @@ export function Prose({
 }
 
 export function Apartado({
+  id,
   titulo,
   children,
 }: {
+  /** Para enlazar a este apartado desde otra página. */
+  id?: string;
   titulo: string;
   children: ReactNode;
 }) {
   return (
-    <section className="mt-9 space-y-3">
+    <section id={id} className="mt-9 scroll-mt-24 space-y-3">
       <h2 className="text-lg font-bold tracking-tight text-fg-strong">{titulo}</h2>
       {children}
     </section>

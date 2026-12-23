@@ -116,8 +116,9 @@ def unjudged_items(since: str, limit: int) -> Optional[list[dict]]:
         res = (
             get_client()
             .table("resumenes")
-            .select("id,titulo,fuente,resumen,texto_original")
-            .is_("utilidad", "null")
+            .select("id,titulo,resumen")
+            # Y no `utilidad`: los veredictos del primer control no llevan nota.
+            .is_("juicio->nota", "null")
             .gte("created_at", since)
             .order("created_at", desc=True)
             .limit(limit)

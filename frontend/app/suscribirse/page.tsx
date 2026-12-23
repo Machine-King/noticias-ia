@@ -9,7 +9,7 @@ import { fetchDestacadas } from "@/lib/queries";
 export const metadata: Metadata = {
   title: "Suscribirse a la newsletter",
   description:
-    "Recibe cada lunes las diez historias sobre IA generativa que más medios han contado en la semana.",
+    "Recibe cada lunes lo más útil de la semana para trabajar con IA, en hasta diez historias resumidas.",
   alternates: { canonical: "/suscribirse" },
 };
 
@@ -44,9 +44,9 @@ export default async function SuscribirsePage({
         ) : (
           <>
             <p className="mb-8 text-pretty text-lg text-fg-soft">
-              Cada lunes, un correo con las diez historias que más medios han
-              contado en la semana. Sin spam, y con un enlace para darte de baja
-              en cada envío.
+              Cada lunes, un correo con lo más útil de la semana para trabajar
+              con IA: hasta diez historias, resumidas. Sin spam, y con un enlace
+              para darte de baja en cada envío.
             </p>
             <SubscribeForm />
           </>

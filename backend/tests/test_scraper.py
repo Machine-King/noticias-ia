@@ -462,13 +462,10 @@ class TestUsefulness:
         assert run_env.saved["insertados"] == 2
         assert run_env.saved["notas"] == "sin control de utilidad"
 
-    @pytest.mark.parametrize(
-        "error", [scraper.RateLimitExceeded(3000), ValueError("respuesta rara")]
-    )
-    def test_interrupted_half_way(self, run_env, run, monkeypatch, error):
+    def test_interrupted_half_way(self, run_env, run, monkeypatch):
         def interrupted(items):
             yield items[0]["id"], {"utilidad": "ruido"}
-            raise error
+            raise ValueError("respuesta rara")
 
         monkeypatch.setattr(scraper, "judge", interrupted)
         assert run()["ok"] is True
