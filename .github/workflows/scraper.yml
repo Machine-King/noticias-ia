@@ -2,8 +2,9 @@ name: Scraper de noticias
 
 on:
   schedule:
-    # Cada 6 horas, on the hour. UTC.
-    - cron: "0 */6 * * *"
+    # Cada 3 horas en punto (UTC). GitHub las retrasa o se salta alguna: cada 6
+    # horas llegaban unas 5 horas tarde y 1 de cada 4 no salía.
+    - cron: "0 */3 * * *"
   workflow_dispatch:  # permite lanzarlo a mano desde la pestaña Actions
 
 # Sin permisos especiales: el job solo necesita los secrets configurados
@@ -11,8 +12,7 @@ on:
 permissions:
   contents: read
 
-# Cancela ejecuciones previas si todavía se solapan (no debería pasar
-# con cron cada 6h, pero por si acaso).
+# Si dos coinciden, la segunda espera a que acabe la primera.
 concurrency:
   group: scraper
   cancel-in-progress: false

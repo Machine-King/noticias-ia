@@ -35,8 +35,8 @@ export default async function ComoFuncionaPage() {
 
       <Apartado titulo="De dónde salen las noticias">
         <p>
-          Un programa revisa los medios cada seis horas y los canales de YouTube
-          una vez al día. Solo entra lo que trata sobre todo de IA.
+          Un programa revisa los medios varias veces al día y los canales de
+          YouTube, una. Solo entra lo que trata sobre todo de IA.
         </p>
         {fuentes.medios.length > 0 && (
           <p>En el último mes han entrado noticias de {listar(fuentes.medios)}.</p>

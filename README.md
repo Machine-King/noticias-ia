@@ -161,7 +161,7 @@ rápido y barato) o pasar al plan de pago de Groq (GPT-OSS 120B cuesta
 Actions corre en Azure, así que las transcripciones de videos fallan ahí.
 Workaround: **noticias en Actions, videos en local**.
 
-#### A) GitHub Actions → solo noticias (cron 6h)
+#### A) GitHub Actions → solo noticias (cron 3h)
 
 1. GitHub → repo → **Settings** → **Secrets and variables** → **Actions**:
    - `SUPABASE_URL`
@@ -169,7 +169,7 @@ Workaround: **noticias en Actions, videos en local**.
    - `GROQ_API_KEY`
    - `SITE_URL` (para enviar el digest a mano si falla el cron de Vercel)
    - `CRON_SECRET` (idem)
-2. El workflow [`scraper.yml`](.github/workflows/scraper.yml) corre `python scraper.py --only=news` cada 6h.
+2. El workflow [`scraper.yml`](.github/workflows/scraper.yml) corre `python scraper.py --only=news` cada 3h, aunque GitHub puede retrasarlo o saltarse alguna.
 3. Lanzar a mano la primera vez: Actions → "Scraper de noticias" → Run workflow.
 
 #### B) Tarea programada Windows → solo videos
