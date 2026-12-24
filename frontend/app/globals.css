@@ -20,8 +20,8 @@
   --primary-fg: 0 0 0;
 }
 
-/* Dark mode: misma escala pero invertida. primary-soft va a un tono
-   ligeramente más cálido para mejor contraste sobre fondo oscuro. */
+/* Dark mode: misma escala pero invertida. Los amarillos no cambian: son los
+   del logotipo. */
 html.dark {
   color-scheme: dark;
   --bg: 10 10 11;
@@ -34,7 +34,7 @@ html.dark {
   --fg-strong: 243 244 246;
   --fg-soft: 209 213 219;
   --primary: 255 157 0;
-  --primary-soft: 251 191 36;
+  --primary-soft: 255 210 30;
   --primary-fg: 0 0 0;
 }
 
@@ -138,6 +138,16 @@ mark {
     content: "·";
     position: absolute;
     left: 0.375rem;
+  }
+  /* La noticia. En pantallas anchas, la foto y las otras fuentes van al lado del
+     texto; si no hay ninguna, o la foto no carga, el texto se queda centrado. */
+  @media (min-width: 1024px) {
+    .noticia:has(> aside:not(:empty)) {
+      display: grid;
+      grid-template: auto auto 1fr / minmax(0, 42rem) minmax(0, 1fr);
+      column-gap: 3.5rem;
+      max-width: none;
+    }
   }
   /* Enlaces para saltar bloques: solo se ven al llegar con el tabulador */
   .skip-link {

@@ -131,11 +131,14 @@ export default async function HomePage({
     ...conCobertura(item),
     puesto: (page - 1) * POR_PAGINA + i,
   }));
-  // Si no hay ninguna útil, abre la más contada de toda la lista.
+  const candidatas = utiles.map(conCobertura);
+  // Si no hay ninguna útil, abre la más contada de toda la lista. Si las hay pero
+  // ninguna la cuentan varios medios, la más reciente: la portada necesita que una
+  // noticia mande sobre las demás.
   const lead = enPortada
-    ? elegirPrincipal(utiles.length > 0 ? utiles.map(conCobertura) : noticias)
+    ? elegirPrincipal(candidatas.length > 0 ? candidatas : noticias) ?? candidatas[0]
     : undefined;
-  const destacadas = elegirDestacadas(utiles.map(conCobertura), lead);
+  const destacadas = elegirDestacadas(candidatas, lead);
   const arriba = lead ? [lead, ...destacadas] : destacadas;
   const resto = noticias.filter(
     (n) => !arriba.some((d) => mismaHistoria(d.item, n.item))
@@ -144,7 +147,7 @@ export default async function HomePage({
   return (
     <>
       <section className="mb-5 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <h1 className="text-2xl font-bold tracking-tight text-fg-strong sm:text-3xl">
+        <h1 className="text-xl font-bold tracking-tight text-fg-strong sm:text-2xl">
           Lo último en IA generativa
         </h1>
         {page === 1 && (
@@ -221,10 +224,10 @@ function contarResultados(q: string, total: number, parecidas: number): string {
 
 /** De las historias dadas, la que más medios han contado en dos días. Tienen que
  *  ser la mayoría de los que la cuentan: si no, es de hace días y solo la trae
- *  arriba un texto suelto. Sin ninguna así, la portada no destaca nada. */
-function elegirPrincipal(noticias: Destacada[]): Required<Destacada> | undefined {
+ *  arriba un texto suelto. */
+function elegirPrincipal(noticias: Destacada[]): Destacada | undefined {
   const desde = Date.now() - 48 * 3600 * 1000;
-  let elegida: Required<Destacada> | undefined;
+  let elegida: Destacada | undefined;
   let max = 0;
   for (const noticia of noticias) {
     const { item, otras } = noticia;
@@ -232,7 +235,7 @@ function elegirPrincipal(noticias: Destacada[]): Required<Destacada> | undefined
     const textos = [item, ...otras];
     const recientes = textos.filter((t) => Date.parse(t.published_at!) >= desde).length;
     if (recientes > max && recientes > textos.length / 2) {
-      elegida = { item, otras };
+      elegida = noticia;
       max = recientes;
     }
   }

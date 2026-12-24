@@ -10,8 +10,9 @@ import {
   PlayIcon,
 } from "@/components/icons";
 import { MarkAsRead } from "@/components/MarkAsRead";
+import { Titulares } from "@/components/Titulares";
 import { VideoPlayer } from "@/components/VideoPlayer";
-import { formatFullDate, formatRelativeDate } from "@/lib/format";
+import { formatFullDate } from "@/lib/format";
 import {
   autorVisible,
   CATEGORIA_LABEL,
@@ -82,156 +83,153 @@ export default async function NoticiaDetalle({ params }: Props) {
   const original = item.url_canonica ?? item.id_url;
   const formato = isVideo ? "video" : "artículo";
   const foto = fotoDe(item);
+  const imagen = video ? null : foto;
 
   return (
-    <article className="mx-auto max-w-2xl">
-      <BackLink />
+    <article className="noticia mx-auto max-w-2xl">
+      <div className="lg:col-span-2">
+        <BackLink />
+      </div>
 
-      <p className="dot-list mb-3 text-sm text-muted-fg">
-        {item.published_at && (
-          <time dateTime={item.published_at}>
-            {formatFullDate(item.published_at)}
-          </time>
-        )}
-        {isVideo && (
-          <span className="flex items-center">
-            <PlayIcon className="mr-1 h-3 w-3" />
-            Video
-          </span>
-        )}
-        {item.categoria && (
-          <span>
-            <a href={listHref({ categoria: item.categoria })} className="link">
-              {CATEGORIA_LABEL[item.categoria]}
-            </a>
-          </span>
-        )}
-      </p>
-
-      <h1 className="mb-4 text-balance text-3xl font-bold leading-tight tracking-tight text-fg-strong sm:text-4xl sm:leading-[1.15]">
-        {item.titulo}
-      </h1>
-
-      {/* Va antes del resumen: después, ya se habría leído como de una persona. */}
-      <p className="mb-6 text-sm text-fg-soft">
-        Resumen hecho con IA del{" "}
-        <a
-          href={original}
-          target="_blank"
-          rel="noreferrer"
-          className="link py-3 font-medium"
-        >
-          {formato} {fuente ? `de ${fuente}` : "original"}
-          <ExternalIcon className="ml-1 inline h-3.5 w-3.5" />
-          <span className="sr-only">(se abre en otra pestaña)</span>
-        </a>
-      </p>
-
-      {item.needs_review && (
-        <p className="mb-5 flex gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
-          <AlertIcon className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>
-            La IA ha deducido parte de este resumen o el original era ambiguo.
-            Antes de citarlo, compruébalo en {fuente ?? "el original"}.
-          </span>
+      <div>
+        <p className="dot-list mb-3 text-sm text-muted-fg">
+          {item.published_at && (
+            <time dateTime={item.published_at}>
+              {formatFullDate(item.published_at)}
+            </time>
+          )}
+          {isVideo && (
+            <span className="flex items-center">
+              <PlayIcon className="mr-1 h-3 w-3" />
+              Video
+            </span>
+          )}
+          {item.categoria && (
+            <span>
+              <a href={listHref({ categoria: item.categoria })} className="link">
+                {CATEGORIA_LABEL[item.categoria]}
+              </a>
+            </span>
+          )}
         </p>
-      )}
 
-      <p className="text-pretty text-lg leading-relaxed text-fg sm:text-xl sm:leading-relaxed">
-        {item.resumen}
-      </p>
+        <h1 className="mb-4 text-balance text-3xl font-bold leading-tight tracking-tight text-fg-strong sm:text-4xl sm:leading-[1.15]">
+          {item.titulo}
+        </h1>
 
-      <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3">
-        <a
-          href={original}
-          target="_blank"
-          rel="noreferrer"
-          className="btn btn-primary"
-        >
-          {isVideo ? "Ver en YouTube" : fuente ? `Leer en ${fuente}` : "Leer el original"}
-          <ExternalIcon className="h-4 w-4" />
-          <span className="sr-only">(se abre en otra pestaña)</span>
-        </a>
-        {/* Junto al original, que es lo que firma: el resumen es de la IA. */}
-        {autor && (
-          <p className="text-sm text-muted-fg">
-            Un {formato} de {autor}
+        {/* Va antes del resumen: después, ya se habría leído como de una persona. */}
+        <p className="mb-6 text-sm text-fg-soft">
+          Resumen hecho con IA del{" "}
+          <a
+            href={original}
+            target="_blank"
+            rel="noreferrer"
+            className="link py-3 font-medium"
+          >
+            {formato} {fuente ? `de ${fuente}` : "original"}
+            <ExternalIcon className="ml-1 inline h-3.5 w-3.5" />
+            <span className="sr-only">(se abre en otra pestaña)</span>
+          </a>
+        </p>
+
+        {item.needs_review && (
+          <p className="mb-5 flex gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+            <AlertIcon className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              La IA ha deducido parte de este resumen o el original era ambiguo.
+              Antes de citarlo, compruébalo en {fuente ?? "el original"}.
+            </span>
           </p>
         )}
+
+        <p className="text-pretty text-lg leading-relaxed text-fg sm:text-xl sm:leading-relaxed">
+          {item.resumen}
+        </p>
+
+        <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3">
+          <a
+            href={original}
+            target="_blank"
+            rel="noreferrer"
+            className="btn btn-primary"
+          >
+            {isVideo ? "Ver en YouTube" : fuente ? `Leer en ${fuente}` : "Leer el original"}
+            <ExternalIcon className="h-4 w-4" />
+            <span className="sr-only">(se abre en otra pestaña)</span>
+          </a>
+          {/* Junto al original, que es lo que firma: el resumen es de la IA. */}
+          {autor && (
+            <p className="text-sm text-muted-fg">
+              Un {formato} de {autor}
+            </p>
+          )}
+        </div>
+
+        {video && (
+          <div className="mt-8">
+            <VideoPlayer
+              youtubeId={video}
+              titulo={item.titulo}
+              imagen={foto}
+            />
+          </div>
+        )}
       </div>
 
-      {video ? (
-        <div className="mt-8">
-          <VideoPlayer
-            youtubeId={video}
-            titulo={item.titulo}
-            imagen={foto}
-          />
-        </div>
-      ) : (
-        foto && (
+      <aside className="mt-8 grid content-start gap-6 empty:hidden lg:col-start-2 lg:row-span-2 lg:row-start-2 lg:mt-0">
+        {imagen && (
           <CoverImage
-            src={foto}
+            src={imagen}
             ancho={640}
-            className="mt-8 aspect-video rounded-xl"
+            priority
+            className="aspect-video rounded-xl"
           />
-        )
-      )}
+        )}
+        {otras.length > 0 && (
+          <section id="otras-fuentes" className="scroll-mt-24">
+            <Titulares otras={otras}>
+              <h2 className="text-lg font-bold leading-snug tracking-tight">
+                Otras fuentes cubren esta historia
+              </h2>
+            </Titulares>
+          </section>
+        )}
+      </aside>
 
-      {otras.length > 0 && (
-        <section id="otras-fuentes" className="mt-12 scroll-mt-24">
-          <h2 className="mb-2 text-lg font-bold tracking-tight text-fg-strong">
-            Otras fuentes cubren esta historia
-          </h2>
-          <ul role="list" className="divide-y divide-border border-y border-border">
-            {otras.map((o) => (
-              <li key={o.id}>
-                <a href={`/noticia/${o.id}`} className="group block py-3">
-                  <span className="line-clamp-3 font-medium leading-snug text-fg underline-offset-2 group-hover:underline">
-                    {o.titulo}
-                  </span>
-                  <span className="mt-1 block text-sm text-muted-fg">
-                    {nombreFuente(o.fuente)} · {formatRelativeDate(o.published_at)}
-                  </span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <div>
+        <div className="mt-10 flex flex-wrap items-center gap-x-6 text-sm text-fg-soft">
+          {item.fuente && (
+            <a href={listHref({ fuente: item.fuente })} className={ACCION}>
+              Más de {fuente}
+            </a>
+          )}
+          <MarkAsRead id={item.id} />
+          <a
+            href={avisoDeError(item.titulo, `${SITE_URL}/noticia/${item.id}`)}
+            className={ACCION}
+          >
+            Avisar de un error
+          </a>
+          <a href="/como-funciona" className={ACCION}>
+            Cómo se hacen los resúmenes
+          </a>
+        </div>
 
-      <div className="mt-10 flex flex-wrap items-center gap-x-6 text-sm text-fg-soft">
-        {item.fuente && (
-          <a href={listHref({ fuente: item.fuente })} className={ACCION}>
-            Más de {fuente}
+        {siguiente && (
+          <a
+            href={`/noticia/${siguiente.id}`}
+            className="group mt-4 flex items-center justify-between gap-6 border-t border-border pt-5"
+          >
+            <span>
+              <span className="block text-sm text-muted-fg">Siguiente noticia</span>
+              <span className="mt-1 line-clamp-3 font-semibold leading-snug text-fg-strong underline-offset-4 group-hover:underline">
+                {siguiente.titulo}
+              </span>
+            </span>
+            <ArrowRightIcon className="h-5 w-5 shrink-0 text-fg-soft" />
           </a>
         )}
-        <MarkAsRead id={item.id} />
-        <a
-          href={avisoDeError(item.titulo, `${SITE_URL}/noticia/${item.id}`)}
-          className={ACCION}
-        >
-          Avisar de un error
-        </a>
-        <a href="/como-funciona" className={ACCION}>
-          Cómo se hacen los resúmenes
-        </a>
       </div>
-
-      {siguiente && (
-        <a
-          href={`/noticia/${siguiente.id}`}
-          className="group mt-4 flex items-center justify-between gap-6 border-t border-border pt-5"
-        >
-          <span>
-            <span className="block text-sm text-muted-fg">Siguiente noticia</span>
-            <span className="mt-1 line-clamp-3 font-semibold leading-snug text-fg-strong underline-offset-4 group-hover:underline">
-              {siguiente.titulo}
-            </span>
-          </span>
-          <ArrowRightIcon className="h-5 w-5 shrink-0 text-fg-soft" />
-        </a>
-      )}
     </article>
   );
 }

@@ -48,7 +48,7 @@ export function NewsCard({
 
   return (
     <li
-      className={`group relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 border-t pb-4 sm:grid-rows-[auto_auto_1fr] lg:grid-cols-[10rem_minmax(0,1fr)_auto] lg:grid-rows-[auto_1fr] lg:gap-x-6 ${
+      className={`group relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 border-t pb-4 sm:grid-rows-[auto_auto_1fr] lg:grid-cols-[9.5rem_minmax(0,1fr)_auto] lg:grid-rows-[auto_1fr] lg:gap-x-6 ${
         marca ? "mt-2 border-field pt-5" : "border-border pt-4"
       }`}
     >
@@ -65,7 +65,7 @@ export function NewsCard({
       />
 
       <Heading
-        className={`max-w-3xl text-pretty text-base font-semibold leading-snug tracking-tight sm:text-lg sm:leading-snug ${
+        className={`max-w-3xl text-balance text-[1.0625rem] font-semibold leading-snug tracking-tight sm:text-xl sm:leading-[1.3] ${
           read ? "text-muted-fg" : "text-fg-strong"
         }`}
       >
@@ -88,7 +88,7 @@ export function NewsCard({
           src={foto}
           ancho={256}
           priority={priority}
-          className={`pointer-events-none h-16 w-24 rounded-lg sm:row-span-2 lg:h-[4.5rem] lg:w-32 ${
+          className={`pointer-events-none h-16 w-24 rounded-lg sm:row-span-2 sm:h-20 sm:w-32 lg:h-[6.1875rem] lg:w-44 ${
             read ? "opacity-60" : ""
           }`}
         />
@@ -101,7 +101,7 @@ export function NewsCard({
             Compruébalo en la fuente
           </p>
         )}
-        <p className="line-clamp-2 max-w-[62ch] text-sm leading-relaxed text-muted-fg">
+        <p className="line-clamp-2 max-w-[68ch] text-[0.9375rem] leading-relaxed text-fg-soft">
           <Highlight text={fragmento(item.resumen, pattern)} pattern={pattern} />
         </p>
         {otras.length > 0 && (

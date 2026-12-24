@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { CloseIcon } from "@/components/icons";
+import { ChevronDownIcon, CloseIcon } from "@/components/icons";
 import { ListNavigation } from "@/components/ListLink";
 import { listHref, type Categoria, type Filtros } from "@/lib/noticias";
 import type { Opcion, Opciones } from "@/lib/opciones";
@@ -32,10 +32,11 @@ const TIPOS = [
   { value: "video", label: "Videos" },
 ] as const;
 
-// Lo elegido se ve igual en los botones y en los desplegables.
-const CONTROL = "h-11 rounded-lg border transition lg:h-10";
-const ELEGIDO = "border-fg-strong bg-fg-strong text-bg";
-const LIBRE = "border-field bg-bg text-fg-soft hover:bg-muted";
+// Lo elegido se ve igual en los botones y en los desplegables: marcado en amarillo.
+// El negro es solo para la acción, «Buscar».
+const CONTROL = "h-11 border transition lg:h-10";
+const ELEGIDO = "z-[1] border-fg-strong bg-primary-soft text-primary-fg dark:border-primary-soft";
+const LIBRE = "border-field bg-bg text-fg-soft hover:bg-muted hover:text-fg-strong";
 
 export function Filters({ opciones, active, estado, children }: Props) {
   const router = useRouter();
@@ -44,6 +45,7 @@ export function Filters({ opciones, active, estado, children }: Props) {
   const [tarda, setTarda] = useState(false);
   const campo = useRef<HTMLInputElement>(null);
   const linea = useRef<HTMLParagraphElement>(null);
+  const fila = useRef<HTMLDivElement>(null);
   const enviada = useRef(active.q ?? "");
   const enfocar = useRef(false);
 
@@ -58,6 +60,16 @@ export function Filters({ opciones, active, estado, children }: Props) {
     enviada.current = q;
     if (campo.current) campo.current.value = q;
   }, [active.q, isPending]);
+
+  // En el móvil la fila de filtros se desliza: el desplegable elegido no puede
+  // quedar fuera de la vista. No vale scrollIntoView, que movería también la página.
+  useEffect(() => {
+    const caja = fila.current;
+    const elegido = [...(caja?.querySelectorAll("select") ?? [])].filter((s) => s.value).pop();
+    if (!caja || !elegido) return;
+    const sobra = elegido.getBoundingClientRect().right + 16 - caja.getBoundingClientRect().right;
+    if (sobra > 0) caja.scrollLeft += sobra;
+  }, [active.categoria, active.fuente]);
 
   // Si nada coincide, la búsqueda por tema puede tardar varios segundos.
   useEffect(() => {
@@ -168,14 +180,19 @@ export function Filters({ opciones, active, estado, children }: Props) {
           </button>
         </form>
 
-        <div className="flex flex-wrap gap-2">
-          <div role="group" aria-label="Tipo" className="flex w-full gap-2 sm:w-auto">
+        {/* En el móvil, una sola fila que se desliza, difuminada por donde sigue. El
+            margen de arriba y abajo deja sitio al anillo de foco, que si no se cortaría. */}
+        <div
+          ref={fila}
+          className="-mx-4 -my-1 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,#000_calc(100%-1.5rem),transparent)] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden"
+        >
+          <div role="group" aria-label="Tipo" className="flex shrink-0 -space-x-px">
             {TIPOS.map(({ value, label }) => (
               <button
                 key={label}
                 aria-pressed={visto.tipo === value}
                 onClick={() => cambiar({ tipo: value })}
-                className={`${CONTROL} flex-1 px-3 text-sm font-medium sm:flex-none ${
+                className={`${CONTROL} relative px-4 text-sm font-medium first:rounded-l-lg last:rounded-r-lg focus-visible:z-[2] lg:px-3.5 ${
                   visto.tipo === value ? ELEGIDO : LIBRE
                 }`}
               >
@@ -213,7 +230,7 @@ export function Filters({ opciones, active, estado, children }: Props) {
         </div>
       </div>
 
-      <div className="mb-3 mt-4 flex items-baseline justify-between gap-4 text-sm text-muted-fg">
+      <div className="mb-5 mt-3 flex items-baseline justify-between gap-4 text-sm text-muted-fg sm:mb-7">
         <p
           ref={linea}
           role="status"
@@ -277,20 +294,27 @@ function Select({
   // -webkit-touch-callout solo existe en iPhone y iPad: con letra de menos de
   // 16 px, el iPhone amplía la página al tocar el desplegable.
   return (
-    <select
-      aria-label={label}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      onKeyDown={handleKeyDown}
-      className={`${CONTROL} min-w-[9.5rem] flex-1 px-2 text-sm sm:w-48 sm:flex-none sm:px-3 max-sm:supports-[-webkit-touch-callout:none]:text-base ${
-        value ? `${ELEGIDO} font-medium` : LIBRE
-      }`}
-    >
-      <option value="" className="bg-bg text-fg">
-        {todas}
-      </option>
-      {children}
-    </select>
+    <div className="relative w-44 shrink-0 sm:w-48">
+      <select
+        aria-label={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={handleKeyDown}
+        className={`${CONTROL} w-full appearance-none truncate rounded-lg pl-3 pr-9 text-sm max-sm:supports-[-webkit-touch-callout:none]:text-base ${
+          value ? `${ELEGIDO} font-medium` : LIBRE
+        }`}
+      >
+        <option value="" className="bg-bg text-fg">
+          {todas}
+        </option>
+        {children}
+      </select>
+      <ChevronDownIcon
+        className={`pointer-events-none absolute right-3 top-1/2 z-[2] h-4 w-4 -translate-y-1/2 ${
+          value ? "text-primary-fg" : "text-fg-soft"
+        }`}
+      />
+    </div>
   );
 }
 

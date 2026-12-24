@@ -33,7 +33,7 @@ export function NewsList({
   page,
   entradas,
 }: {
-  lead?: Required<Destacada>;
+  lead?: Destacada;
   /** Las útiles que van tras la principal. */
   destacadas: Destacada[];
   dias: Dia[];
@@ -58,7 +58,7 @@ export function NewsList({
       <Shortcuts />
       {destacadas.length > 0 && (
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 pb-2.5">
-          <h2 className="text-lg font-bold tracking-tight text-fg-strong">
+          <h2 className="text-xl font-bold tracking-tight text-fg-strong">
             Lo más útil para trabajar con IA
           </h2>
           <p className="text-sm text-muted-fg">
@@ -77,7 +77,7 @@ export function NewsList({
         />
       )}
       {destacadas.length > 0 && (
-        <ul role="list" className={`border-b border-border ${lead ? "mt-5" : ""}`}>
+        <ul role="list" className="border-b border-border">
           {destacadas.map((destacada) => (
             <NewsCard
               key={destacada.item.id}
@@ -93,8 +93,8 @@ export function NewsList({
         <section key={rotulo ?? ""}>
           {rotulo && (
             <h2
-              className={`pb-2.5 text-lg font-bold tracking-tight text-fg-strong ${
-                i === 0 && !lead && destacadas.length === 0 ? "" : "pt-8"
+              className={`pb-3 text-xl font-bold tracking-tight text-fg-strong ${
+                i === 0 && !lead && destacadas.length === 0 ? "" : "pt-10 sm:pt-12"
               }`}
             >
               {rotulo}

@@ -58,6 +58,14 @@ export function CloseIcon({ className }: Props) {
   );
 }
 
+export function ChevronDownIcon({ className }: Props) {
+  return (
+    <Trazo className={className}>
+      <path d="m6 9 6 6 6-6" />
+    </Trazo>
+  );
+}
+
 export function ArrowLeftIcon({ className }: Props) {
   return (
     <Trazo className={className}>

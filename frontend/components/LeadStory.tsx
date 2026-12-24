@@ -1,35 +1,34 @@
 "use client";
 
 import { CoverImage } from "@/components/CoverImage";
-import { SourceCount } from "@/components/SourceCount";
 import { StoryMeta } from "@/components/StoryMeta";
-import { formatRelativeDate } from "@/lib/format";
-import { fotoDe, nombreFuente, type Cobertura, type Resumen } from "@/lib/noticias";
+import { Titulares } from "@/components/Titulares";
+import { fotoDe, type Cobertura, type Resumen } from "@/lib/noticias";
 import { useIsRead } from "@/lib/useIsRead";
 
-/** La historia que abre la portada: de las útiles, la que más medios cuentan,
- *  con el titular de cada uno. Usa las mismas columnas que la lista. En el móvil
- *  enseña menos, para que la segunda historia no quede lejos. */
+/** La historia que abre la portada, mucho mayor que las demás. Si la cuentan
+ *  varios medios, con el titular de cada uno. En el móvil enseña menos, para que
+ *  la segunda historia no quede lejos. */
 export function LeadStory({
   item,
-  otras,
+  otras = [],
   heading: Heading = "h2",
 }: {
   item: Resumen;
-  otras: Cobertura[];
+  otras?: Cobertura[];
   heading?: "h2" | "h3";
 }) {
   const read = useIsRead(item.id);
   const foto = fotoDe(item);
 
   return (
-    <section className="border-t border-border pt-5 sm:pb-3">
-      <div className="group relative grid lg:grid-cols-[10rem_minmax(0,1fr)_24rem] lg:gap-x-6">
-        <StoryMeta item={item} read={read} className="mb-2 lg:mb-0 lg:pt-1.5" />
+    <section className="border-t border-border pb-5 pt-4 sm:pb-7 sm:pt-6">
+      <div className="group relative grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-x-10">
         <div>
+          <StoryMeta item={item} read={read} enLinea className="mb-2.5 sm:mb-3" />
           <Heading
-            className={`text-balance text-2xl font-bold leading-[1.15] tracking-tight sm:text-3xl sm:leading-[1.15] ${
-              read ? "text-muted-fg" : "text-fg-strong"
+            className={`max-w-[24ch] text-balance text-[1.625rem] font-bold leading-[1.12] tracking-[-0.025em] sm:text-4xl sm:leading-[1.1] lg:text-[2.625rem] lg:leading-[1.08] ${
+              read ? "text-fg-soft" : "text-fg-strong"
             }`}
           >
             <a
@@ -40,7 +39,7 @@ export function LeadStory({
               {item.titulo}
             </a>
           </Heading>
-          <p className="mt-3 line-clamp-2 leading-relaxed text-fg-soft sm:line-clamp-4">
+          <p className="mt-3 line-clamp-2 max-w-[60ch] text-pretty text-base leading-relaxed text-fg-soft sm:mt-4 sm:line-clamp-3 sm:text-[1.0625rem] sm:leading-relaxed">
             {item.resumen}
           </p>
         </div>
@@ -49,46 +48,33 @@ export function LeadStory({
             src={foto}
             ancho={640}
             priority
-            className="pointer-events-none aspect-[5/2] rounded-xl max-lg:mt-4 lg:aspect-video"
+            className="pointer-events-none aspect-[5/2] rounded-xl max-lg:mt-4 sm:aspect-[2/1] lg:aspect-[8/5] lg:w-[31rem]"
           />
         )}
       </div>
 
-      <div className="mt-5 sm:mt-6 lg:pl-[11.5rem]">
-        <p className="mb-3 text-sm text-fg-soft">
-          <SourceCount total={otras.length + 1} /> Así la titulan los demás medios
-        </p>
-        <ul role="list" className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
-          {otras.slice(0, 4).map((o, i) => (
-            <li key={o.id} className={i > 1 ? "max-sm:hidden" : ""}>
-              <a
-                href={`/noticia/${o.id}`}
-                className="group block min-h-11 rounded-sm sm:min-h-0"
-              >
-                <span className="block text-xs text-muted-fg">
-                  {nombreFuente(o.fuente)} ·{" "}
-                  <time dateTime={o.published_at} suppressHydrationWarning>
-                    {formatRelativeDate(o.published_at)}
-                  </time>
-                </span>
-                <span className="line-clamp-2 text-sm font-medium leading-snug text-fg underline-offset-2 group-hover:underline">
-                  {o.titulo}
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
-        {otras.length > 2 && (
-          <a
-            href={`/noticia/${item.id}#otras-fuentes`}
-            className={`link mt-1 inline-flex min-h-11 items-center text-sm text-fg-soft sm:mt-2 sm:min-h-8 ${
-              otras.length > 4 ? "" : "sm:hidden"
-            }`}
-          >
-            Ver los {otras.length} titulares
-          </a>
-        )}
-      </div>
+      {otras.length > 0 && (
+        <div className="mt-4 sm:mt-7">
+          <Titulares otras={otras.slice(0, 4)} breve>
+            <p className="flex flex-wrap items-baseline justify-between gap-x-6 text-[0.9375rem]">
+              <span>
+                <strong className="font-bold">{otras.length + 1} fuentes.</strong> Así
+                la titulan los demás medios
+              </span>
+              {otras.length > 2 && (
+                <a
+                  href={`/noticia/${item.id}#otras-fuentes`}
+                  className={`-my-3 inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-2 focus-visible:outline-primary-fg ${
+                    otras.length > 4 ? "" : "sm:hidden"
+                  }`}
+                >
+                  Ver los {otras.length} titulares
+                </a>
+              )}
+            </p>
+          </Titulares>
+        </div>
+      )}
     </section>
   );
 }
