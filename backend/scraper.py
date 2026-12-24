@@ -304,7 +304,8 @@ class Pipeline:
 
             # Una sola llamada a Groq: tema + resumen + categoría + calidad
             llm_out = llm_process(
-                item["titulo"], item["fuente"], cleaned, lang, item.get("published_at")
+                item["titulo"], item["fuente"], cleaned, lang,
+                item.get("published_at"), es_video=item["tipo"] == "video",
             )
             if llm_out["fallo"]:
                 log.warning("Fallo del LLM, se reintentará: %s", item["id_url"])

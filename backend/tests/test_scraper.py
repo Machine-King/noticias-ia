@@ -229,13 +229,15 @@ def env(monkeypatch):
         },
         llm_calls=0,
         llm_args=(),
+        llm_kwargs={},
         inserted=[],
         remembered={},
     )
 
-    def fake_llm(*args):
+    def fake_llm(*args, **kwargs):
         env.llm_calls += 1
         env.llm_args = args
+        env.llm_kwargs = kwargs
         return env.llm
 
     monkeypatch.setattr(
@@ -313,6 +315,12 @@ class TestSpanishTitle:
         env.llm["titulo"] = "Título traducido"
         assert env.pipe.process(_item())
         assert env.inserted[0]["titulo"] == "Título traducido"
+
+    @pytest.mark.parametrize("item,es_video", [(_item(), False), (_video(), True)])
+    def test_only_videos_ask_for_their_own(self, env, item, es_video):
+        env.transcript = AI_TEXT
+        assert env.pipe.process(item)
+        assert env.llm_kwargs == {"es_video": es_video}
 
     def test_original_title_without_translation(self, env):
         assert env.pipe.process(_item())
@@ -591,7 +599,7 @@ class TestExitCode:
         assert exit_code() == 1
 
     def test_quota_exhausted(self, run_env, exit_code, monkeypatch):
-        def saturated(*_args):
+        def saturated(*_args, **_kwargs):
             raise scraper.RateLimitExceeded(3000)
 
         monkeypatch.setattr(scraper, "llm_process", saturated)

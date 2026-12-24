@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { BackLink } from "@/components/BackLink";
 import { CoverImage } from "@/components/CoverImage";
+import { Highlight } from "@/components/Highlight";
 import {
   AlertIcon,
   ArrowRightIcon,
@@ -114,7 +115,7 @@ export default async function NoticiaDetalle({ params }: Props) {
         </p>
 
         <h1 className="mb-4 text-balance text-3xl font-bold leading-tight tracking-tight text-fg-strong sm:text-4xl sm:leading-[1.15]">
-          {item.titulo}
+          <Highlight text={item.titulo} />
         </h1>
 
         {/* Va antes del resumen: después, ya se habría leído como de una persona. */}
@@ -143,7 +144,7 @@ export default async function NoticiaDetalle({ params }: Props) {
         )}
 
         <p className="text-pretty text-lg leading-relaxed text-fg sm:text-xl sm:leading-relaxed">
-          {item.resumen}
+          <Highlight text={item.resumen} />
         </p>
 
         <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3">
@@ -223,7 +224,7 @@ export default async function NoticiaDetalle({ params }: Props) {
             <span>
               <span className="block text-sm text-muted-fg">Siguiente noticia</span>
               <span className="mt-1 line-clamp-3 font-semibold leading-snug text-fg-strong underline-offset-4 group-hover:underline">
-                {siguiente.titulo}
+                <Highlight text={siguiente.titulo} />
               </span>
             </span>
             <ArrowRightIcon className="h-5 w-5 shrink-0 text-fg-soft" />

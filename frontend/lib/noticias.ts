@@ -85,6 +85,8 @@ export type Filtros = {
   tipo?: Tipo;
   fuente?: string;
   categoria?: Categoria;
+  /** Solo las historias que más pueden servir a quien trabaja con IA. */
+  util?: "1";
   q?: string;
 };
 

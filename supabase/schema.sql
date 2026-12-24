@@ -100,13 +100,22 @@ grant select, insert on public.descartados to service_role;
 -- p_q encuentra los textos que contienen todas sus palabras, en cualquier
 -- orden y sin mirar tildes. La ñ sí cuenta: «año» no es «ano». La web marca
 -- lo encontrado con la misma regla (frontend/lib/busqueda.ts).
+--
+-- p_util deja solo lo que más puede servir a quien trabaja con IA, con la misma
+-- regla que SOLO_UTILES en frontend/lib/queries.ts.
+
+-- Quita la versión anterior, sin p_util. Si conviven las dos, la API no sabe
+-- cuál elegir cuando no se pide.
+drop function if exists public.fetch_resumenes_grouped(text, text, text, text, int, int);
+
 create or replace function public.fetch_resumenes_grouped(
-    p_tipo      text default null,
-    p_fuente    text default null,
-    p_categoria text default null,
-    p_q         text default null,
-    p_limit     int  default 24,
-    p_offset    int  default 0
+    p_tipo      text    default null,
+    p_fuente    text    default null,
+    p_categoria text    default null,
+    p_q         text    default null,
+    p_limit     int     default 24,
+    p_offset    int     default 0,
+    p_util      boolean default false
 )
 returns table (
     id            bigint,
@@ -147,6 +156,7 @@ as $$
         where (p_tipo      is null or r.tipo = p_tipo)
           and (p_fuente    is null or r.fuente = p_fuente)
           and (p_categoria is null or r.categoria = p_categoria)
+          and (p_util is not true or (r.utilidad = 'util' and r.categoria <> 'opinion'))
           and not exists (
                 select 1 from palabras p
                 where strpos(
@@ -163,6 +173,11 @@ as $$
     order by g.published_at desc nulls last, g.created_at desc
     limit p_limit offset p_offset;
 $$;
+
+-- El drop se lleva también los permisos. anon es la web; service_role, el scraper.
+grant execute on function
+    public.fetch_resumenes_grouped(text, text, text, text, int, int, boolean)
+    to anon, service_role;
 
 -- =====================================================================
 -- 6b. RPC para búsqueda semántica

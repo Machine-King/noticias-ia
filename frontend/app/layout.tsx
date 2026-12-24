@@ -1,9 +1,9 @@
-import { Analytics } from "@vercel/analytics/next";
 import type { Metadata } from "next";
 import { Schibsted_Grotesk } from "next/font/google";
 
 import { Logo } from "@/components/icons";
 import { MainNav } from "@/components/MainNav";
+import { VisitCounter } from "@/components/VisitCounter";
 import { RESPONSABLE } from "@/lib/site";
 import "./globals.css";
 
@@ -118,7 +118,7 @@ export default function RootLayout({
           </div>
         </footer>
 
-        <Analytics />
+        <VisitCounter />
       </body>
     </html>
   );

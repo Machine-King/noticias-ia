@@ -42,7 +42,8 @@ noticias-ia/
 │   │   ├── privacidad/      # qué datos se guardan y para qué
 │   │   ├── api/
 │   │   │   ├── subscribe/   # POST suscripción
-│   │   │   └── digest/      # cron semanal de la newsletter
+│   │   │   ├── digest/      # cron semanal de la newsletter
+│   │   │   └── cleanup/     # cron diario que borra las bajas y las altas sin confirmar
 │   │   ├── feed.xml/        # RSS propio
 │   │   ├── sitemap.ts
 │   │   └── robots.ts
@@ -57,7 +58,7 @@ noticias-ia/
 │   │   ├── buttondown.ts    # API de la newsletter
 │   │   ├── site.ts          # responsable y contacto para /privacidad
 │   │   └── supabase.ts
-│   └── vercel.json          # cron lunes 09:00 UTC
+│   └── vercel.json          # horario de los dos crons
 ├── supabase/schema.sql      # tablas, índices, pgvector, RPC, RLS
 └── .github/workflows/       # healthcheck diario
 ```
@@ -86,6 +87,7 @@ noticias-ia/
 
 [Web] lee Supabase en cada visita; sitemap cada hora, /como-funciona cada día
 [Vercel Cron lunes 09:00 UTC] /api/digest → Buttondown → suscriptores
+[Vercel Cron diario 04:00 UTC] /api/cleanup → borra de Buttondown a quien lleva un mes sin confirmar o de baja
 [GitHub Actions lunes 08:00 UTC] healthcheck → issue si falla
 ```
 
@@ -216,7 +218,7 @@ npm run dev     # http://localhost:3000
    - `NEXT_PUBLIC_SITE_URL` (tu dominio)
    - `BUTTONDOWN_API_KEY` (newsletter: crea una cuenta en https://buttondown.com, pon el idioma en español en los ajustes y copia la clave de API → Keys)
    - `CRON_SECRET` (cualquier string aleatorio largo)
-4. Deploy. Vercel detecta `vercel.json` y arma el cron del lunes.
+4. Deploy. Vercel detecta `vercel.json` y arma los dos crons.
 
 ---
 
@@ -226,15 +228,17 @@ npm run dev     # http://localhost:3000
 - **Memoria de descartados**: lo rechazado tras leer el texto completo se guarda en la tabla `descartados` y no se vuelve a evaluar. Los fallos de Groq, los videos sin transcripción y las páginas casi vacías no se guardan: se reintentan. Si cambias el criterio del filtro, vacía la tabla con `delete from public.descartados;`.
 - **Control de utilidad**: cada noticia queda como `util`, `contexto` o `ruido` para quien trabaja con IA. El criterio son las 100 noticias marcadas a mano de `backend/votos.json`: dos modelos las leen como ejemplo y predicen si la nueva serviría (`judge.py`). Medido con votos que no habían visto, eran útiles 24 de las 25 con 90 o más de nota, pero también 5 de las 17 con menos de 50: vale para elegir lo que va arriba, no para esconder el resto. Si cambias los votos, vuelve a juzgar la última semana con `update public.resumenes set juicio = null where created_at > now() - interval '7 days';`.
 - **Categorización automática**: producto, investigación, regulación, negocios, tutorial, opinión.
+- **Titulares en español**: los de otros idiomas se traducen, y los de los videos los escribe el modelo a partir de lo que cuentan, porque en YouTube suelen ser ganchos o publicidad. Van en la misma llamada que el resumen (`SPANISH_TITLE` y `VIDEO_TITLE` en `llm.py`).
 - **Agrupación por historia**: cuando varios medios cuentan la misma noticia, la home muestra solo la más reciente, con el nombre de los demás, y el detalle enlaza a cada uno. Al final de cada ejecución se comparan los textos de la última semana por tema (embeddings) y por las palabras que comparten (`dedup.py`). En dos semanas agrupadas a mano, junta 150 de las 166 parejas que cuentan lo mismo y se equivoca en 8.
 - **Portada**: abre con hasta cinco historias útiles de las últimas 48 h, una por tema y sin opinión. La primera, en grande, es la que más medios han contado, si no viene de días atrás; si no hay ninguna así, la más reciente. Si no hay ninguna útil, abre la más contada de todas.
+- **Lo útil**: en la lista llevan la marca «Útil» las historias con algún texto `util` que no sea de opinión, y el filtro «Lo útil» (`?util=1`) deja solo esas. Lo anterior a mediados de diciembre de 2026 no está juzgado, así que no la lleva. La regla está en `SOLO_UTILES` (`queries.ts`) y en `p_util` (`schema.sql`).
 - **Fotos**: las reduce Vercel, gratis hasta 5.000 copias al mes. Para no pasarse, cada foto se pide como mucho en dos tamaños, la copia dura 31 días y las noticias de más de 30 días salen sin foto. Si aun así se acaban, el navegador pide la original al medio (`CoverImage.tsx`).
 - **Búsqueda híbrida**: primero, los textos con todas las palabras, en cualquier orden y sin mirar tildes; si no hay ninguno, los más parecidos por tema vía pgvector.
 - **Estado "ya leído"**: localStorage; en la lista, los titulares leídos salen en gris y con «Leído». A quien vuelve en menos de cuatro días le dice cuántas historias son nuevas desde su última visita, con un enlace a la línea donde acaban.
 - **Atajos de teclado**: `/` busca y `j`/`k` pasan de noticia. Se apagan en `/como-funciona`.
 - **Validación**: detecta resúmenes con entidades inventadas (`needs_review`).
-- **Newsletter semanal**: hasta diez historias útiles de la semana, primero las que más medios han contado. Si hay menos de tres útiles, entran también las demás. Form de suscripción + cron de Vercel + envío con Buttondown, que no exige un dominio propio y es gratis hasta 100 suscriptores. Los suscriptores se ven y se borran allí.
-- **Privacidad**: `/privacidad` explica qué se guarda de los suscriptores. El responsable y su correo están en `frontend/lib/site.ts`.
+- **Newsletter semanal**: hasta diez historias útiles de la semana, primero las que más medios han contado. Si hay menos de tres útiles, entran también las demás. Form de suscripción + cron de Vercel + envío con Buttondown, que no exige un dominio propio y es gratis hasta 100 suscriptores. La lista se ve allí.
+- **Privacidad**: `/privacidad` explica qué se guarda de los suscriptores y de las visitas. El responsable y su correo están en `frontend/lib/site.ts`. El contador de visitas no recibe lo que se busca (`VisitCounter.tsx`). A quien lleva un mes sin confirmar el alta o dado de baja se le borra del todo (`/api/cleanup`); si alguien lo pide antes, sigue [estos pasos](#borrar-a-un-suscriptor). Para que funcione, la limpieza automática de Buttondown (Settings → Subscribing) tiene que seguir apagada: quita a la gente de la lista, pero guarda sus datos en una ficha oculta.
 - **RSS propio**: `/feed.xml`, con las 40 últimas historias.
 - **Sitemap dinámico**: SEO automático.
 - **Open Graph por noticia**: cuando compartes un link, se ve bonito.
@@ -258,3 +262,15 @@ Para añadir un canal de YouTube:
 2. Ctrl+U → Ctrl+F → buscar `"channelId":"UC...` o `"externalId"`.
 3. Pega ese `UC...` en `channel_id`.
 4. `python healthcheck.py` para validar.
+
+## Borrar a un suscriptor
+
+Es para quien escribe pidiendo que se le borre ya. No lo quites en el panel de Buttondown: desaparece de la lista, pero [queda una ficha oculta](https://docs.buttondown.com/deleting-and-recovering-data) con sus datos. Para borrarlo del todo, como promete `/privacidad`, hay que usar su API. En PowerShell, con la clave de Buttondown (API → Keys):
+
+```powershell
+$clave = Read-Host "Clave de Buttondown"
+$correo = (Read-Host "Correo que hay que borrar").Trim().ToLower()
+Invoke-RestMethod -Method Delete -Uri "https://api.buttondown.com/v1/subscribers/$([uri]::EscapeDataString($correo))" -Headers @{ Authorization = "Token $clave"; "X-API-Version" = "2026-11-10" }
+```
+
+Si no sale ningún error, está borrado, y no se puede deshacer. Un error 404 es que ese correo no está en la lista. En sus copias de seguridad sigue hasta dos días más.

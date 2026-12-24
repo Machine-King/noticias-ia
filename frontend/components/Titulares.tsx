@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { Highlight } from "@/components/Highlight";
 import { formatRelativeDate } from "@/lib/format";
 import { nombreFuente, type Cobertura } from "@/lib/noticias";
 
@@ -41,7 +42,7 @@ export function Titulares({
                   breve ? "line-clamp-3" : "block"
                 }`}
               >
-                {o.titulo}
+                <Highlight text={o.titulo} />
               </span>
             </a>
           </li>

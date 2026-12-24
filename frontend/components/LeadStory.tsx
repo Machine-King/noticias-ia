@@ -1,6 +1,7 @@
 "use client";
 
 import { CoverImage } from "@/components/CoverImage";
+import { Highlight } from "@/components/Highlight";
 import { StoryMeta } from "@/components/StoryMeta";
 import { Titulares } from "@/components/Titulares";
 import { fotoDe, type Cobertura, type Resumen } from "@/lib/noticias";
@@ -36,11 +37,11 @@ export function LeadStory({
               data-story
               className="scroll-mt-28 decoration-2 underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-1 after:rounded-lg focus:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-fg-strong group-hover:underline"
             >
-              {item.titulo}
+              <Highlight text={item.titulo} />
             </a>
           </Heading>
           <p className="mt-3 line-clamp-2 max-w-[60ch] text-pretty text-base leading-relaxed text-fg-soft sm:mt-4 sm:line-clamp-3 sm:text-[1.0625rem] sm:leading-relaxed">
-            {item.resumen}
+            <Highlight text={item.resumen} />
           </p>
         </div>
         {foto && (

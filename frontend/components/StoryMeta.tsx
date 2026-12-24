@@ -1,4 +1,5 @@
 import { PlayIcon } from "@/components/icons";
+import { Tag } from "@/components/Tag";
 import { formatRelativeDate } from "@/lib/format";
 import { CATEGORIA_LABEL, nombreFuente, type Resumen } from "@/lib/noticias";
 
@@ -7,11 +8,13 @@ import { CATEGORIA_LABEL, nombreFuente, type Resumen } from "@/lib/noticias";
 export function StoryMeta({
   item,
   read,
+  util = false,
   enLinea = false,
   className = "",
 }: {
   item: Resumen;
   read: boolean;
+  util?: boolean;
   enLinea?: boolean;
   className?: string;
 }) {
@@ -42,6 +45,11 @@ export function StoryMeta({
         </span>
       )}
       {item.categoria && <span>{CATEGORIA_LABEL[item.categoria]}</span>}
+      {util && (
+        <span>
+          <Tag>Útil</Tag>
+        </span>
+      )}
       {read && <span>Leído</span>}
     </div>
   );

@@ -164,8 +164,8 @@ class TestSpanishTitle:
 
     @pytest.fixture
     def ask(self, monkeypatch):
-        """Procesa un artículo en `lang` y devuelve (mensaje enviado, titulo)."""
-        def ask(lang, answer='{"titulo": "Título traducido", "resumen": "ok"}'):
+        """Procesa un texto en `lang` y devuelve (mensaje enviado, titulo)."""
+        def ask(lang, answer='{"titulo": "Título traducido", "resumen": "ok"}', **extra):
             sent = []
 
             def fake_call(*, model, messages):
@@ -173,7 +173,7 @@ class TestSpanishTitle:
                 return answer
 
             monkeypatch.setattr(llm, "_call_with_retries", fake_call)
-            out = process("Original title", "X", "Text", lang)
+            out = process(extra.pop("original", "Original title"), "X", "Text", lang, **extra)
             return sent[-1]["content"], out["titulo"]
 
         return ask
@@ -188,6 +188,31 @@ class TestSpanishTitle:
         message, titulo = ask(lang)
         assert message.endswith("--- FIN DEL TEXTO ---\n\nDevuelve solo el JSON.")
         assert titulo == ""
+
+    @pytest.mark.parametrize(
+        "titulo,published",
+        [("Meta lanza Muse.", "Meta lanza Muse"), ("Muse llega a EE. UU.", "Muse llega a EE. UU.")],
+    )
+    def test_no_final_period(self, titulo, published):
+        assert _validate({"titulo": titulo, "resumen": "x"})["titulo"] == published
+
+    @pytest.mark.parametrize("lang", ["es", "en", None])
+    def test_videos_always_get_their_own(self, ask, lang):
+        # El de YouTube puede ser «Te dejo la guía en los comentarios».
+        message, titulo = ask(lang, es_video=True)
+        assert message.endswith(llm.VIDEO_TITLE)
+        assert titulo == "Título traducido"
+
+    @pytest.mark.parametrize(
+        "original,sent",
+        [
+            ("👉🏻 Te dejo la Guía Pro de ChatGPT fijada en los comentarios", "(sin título)"),
+            ("¡Nuevo lenguaje de programación: Rattle! 🐍", "¡Nuevo lenguaje de programación: Rattle! 🐍"),
+        ],
+    )
+    def test_ads_are_not_shown_to_the_model(self, ask, original, sent):
+        message, _ = ask("es", es_video=True, original=original)
+        assert message.startswith(f"Título: {sent}\n")
 
     @pytest.mark.parametrize("answer", ['{"resumen": "ok"}', '{"titulo": null}'])
     def test_title_missing_in_the_answer(self, ask, answer):

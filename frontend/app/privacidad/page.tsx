@@ -27,35 +27,54 @@ export default function PrivacidadPage() {
 
       <Apartado titulo="Tu correo">
         <p>
-          Al suscribirte guardamos tu correo, la fecha y la dirección IP desde
-          la que te apuntas, que sirve para frenar altas falsas. Los usamos solo
-          para enviarte la newsletter y su correo de confirmación, con tu
+          Al suscribirte guardamos tu correo, la fecha, la dirección IP desde la
+          que te apuntas y el país que se deduce de ella. Con esos datos se
+          calcula también el riesgo de que el alta sea falsa. Los usamos solo
+          para eso y para enviarte los correos del alta y la newsletter, con tu
           consentimiento. Si no confirmas el alta, no te la enviamos.
         </p>
         <p>
           Puedes darte de baja cuando quieras con el enlace que hay al final de
           cada newsletter. Dejamos de escribirte y tu correo queda marcado como
-          baja. Si quieres que lo borremos del todo, escríbenos.
+          baja.
+        </p>
+        <p>
+          Guardamos estos datos mientras sigas en la lista. Si no confirmas el
+          alta o te das de baja, los borramos al cabo de un mes. Para que lo
+          hagamos antes, escríbenos. En las copias de seguridad tardan hasta dos
+          días más en desaparecer.
         </p>
       </Apartado>
 
       <Apartado titulo="Con quién compartimos tu correo">
         <p>
-          Solo con Buttondown, el servicio que guarda la lista y envía los
-          correos. Está en Estados Unidos y se compromete a proteger tus datos
-          con las cláusulas de la Comisión Europea, incluidas en su{" "}
+          Solo con dos servicios: Vercel, que aloja esta web y recibe lo que
+          escribes en el formulario, y Buttondown, que guarda la lista y envía
+          los correos.
+        </p>
+        {/* El acuerdo de Vercel con esas cláusulas no cubre su plan gratuito. */}
+        <p>
+          Los dos están en Estados Unidos. Buttondown se compromete a proteger tus
+          datos con las cláusulas de la Comisión Europea, incluidas en su{" "}
           <Enlace href="https://buttondown.com/legal/data-processing-agreement">
             acuerdo de tratamiento de datos
           </Enlace>
-          .
+          . Vercel forma parte del{" "}
+          <Enlace href="https://vercel.com/legal/privacy-notice">
+            Marco de Privacidad de Datos
+          </Enlace>{" "}
+          entre la Unión Europea y Estados Unidos.
         </p>
         <p>No medimos si abres los correos ni qué enlaces pulsas.</p>
       </Apartado>
 
       <Apartado titulo="Tus visitas">
         <p>
-          La web está alojada en Vercel, que también cuenta las visitas. Lo hace
-          sin cookies y con un código anónimo que se descarta a las 24 horas.
+          La web está alojada en Vercel, que para enseñártela recibe tu dirección
+          IP y la página que pides, con lo que hayas buscado. También cuenta las
+          visitas, sin cookies y con un código anónimo que se descarta a las 24
+          horas. En ese recuento quedan la página, la web de la que vienes, tu
+          ciudad aproximada, el navegador y el dispositivo, pero no lo que buscas.
         </p>
         <p>
           El tema claro u oscuro, si usas los atajos de teclado, las noticias que

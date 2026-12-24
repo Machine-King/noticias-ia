@@ -27,6 +27,11 @@ export type FetchResult = {
   count: number;
 };
 
+// Lo que más puede servir a quien trabaja con IA, según backend/judge.py. Sin la
+// opinión: de lo que se votó a mano para ese control, es lo que menos servía. En la
+// lista, la misma regla es p_util (schema.sql).
+const SOLO_UTILES = "and(utilidad.eq.util,categoria.neq.opinion)";
+
 /** Una página de la lista, con solo lo más reciente de cada historia. */
 export async function fetchResumenes(filters: Filters = {}): Promise<FetchResult> {
   const pageSize = filters.pageSize ?? 24;
@@ -39,6 +44,8 @@ export async function fetchResumenes(filters: Filters = {}): Promise<FetchResult
     p_fuente: filters.fuente ?? null,
     p_categoria: filters.categoria ?? null,
     p_q: limpiarBusqueda(filters.q) || null,
+    // Sin el filtro es undefined y no viaja en el JSON.
+    p_util: filters.util ? true : undefined,
     p_limit: pageSize,
     p_offset: (page - 1) * pageSize,
   });
@@ -50,9 +57,8 @@ export async function fetchResumenes(filters: Filters = {}): Promise<FetchResult
   return { rows: cleanRows, count };
 }
 
-/** Lo de los dos últimos días que más puede servir a quien trabaja con IA, según
- *  backend/judge.py, con lo más reciente primero y un texto por historia. Sin la
- *  opinión: de lo que se votó a mano para ese control, es lo que menos servía. */
+/** Lo más útil de los dos últimos días, con lo más reciente primero y un texto por
+ *  historia. */
 export async function fetchUtiles(): Promise<Resumen[]> {
   const { data, error } = await supabase
     .from("resumenes")
@@ -60,9 +66,8 @@ export async function fetchUtiles(): Promise<Resumen[]> {
     .select(
       "id, tipo, id_url, url_canonica, titulo, resumen, fuente, autor, imagen_url, categoria, lang, cluster_id, needs_review, published_at, created_at"
     )
-    .eq("utilidad", "util")
+    .or(SOLO_UTILES)
     .eq("needs_review", false)
-    .neq("categoria", "opinion")
     .gte("published_at", iso(Date.now() - 2 * DAY))
     .order("published_at", { ascending: false });
   if (error) {
@@ -71,6 +76,29 @@ export async function fetchUtiles(): Promise<Resumen[]> {
     return [];
   }
   return collapseClusters(data as Resumen[]);
+}
+
+/** De estas noticias, las que llevan la marca «Útil»: basta con que lo sea algún
+ *  texto de su historia, aunque la lista enseñe otro más reciente. Si el que enseña
+ *  es de opinión, no la lleva. */
+export async function fetchMarcadas(rows: Resumen[]): Promise<Set<number>> {
+  const grupos = rows.flatMap((r) => r.cluster_id ?? []);
+  const { data, error } = await supabase
+    .from("resumenes")
+    .select("id, cluster_id")
+    .or(SOLO_UTILES)
+    .or(`id.in.(${rows.map((r) => r.id)}),cluster_id.in.(${grupos})`);
+  if (error) {
+    // Es un dato añadido: sin él, la lista se sigue pudiendo leer.
+    console.error("No se pudo leer qué historias son útiles:", error);
+    return new Set();
+  }
+  const utiles = new Set(data.map((r) => r.cluster_id ?? -r.id));
+  return new Set(
+    rows
+      .filter((r) => r.categoria !== "opinion" && utiles.has(r.cluster_id ?? -r.id))
+      .map((r) => r.id)
+  );
 }
 
 /** Cuándo entró cada historia reciente, en el orden de la lista. Con ello, el
@@ -84,6 +112,7 @@ export async function fetchEntradas(filtros: Filtros): Promise<number[] | null> 
     const valor = filtros[clave];
     if (valor) consulta = consulta.eq(clave, valor);
   }
+  if (filtros.util) consulta = consulta.or(SOLO_UTILES);
   const { data, error } = await consulta
     .order("published_at", { ascending: false })
     .order("created_at", { ascending: false });
@@ -274,34 +303,37 @@ export async function fetchFuentesRecientes(): Promise<{
   return { medios: deTipo("noticia"), canales: deTipo("video") };
 }
 
+async function leerFilas(util = false): Promise<Fila[]> {
+  const filas: Fila[] = [];
+  // Supabase recorta cada respuesta (1000 filas por defecto) sin avisar:
+  // pedimos páginas hasta que llegue una vacía.
+  for (;;) {
+    const consulta = supabase
+      .from("resumenes")
+      .select("id, fuente, tipo, categoria, cluster_id")
+      .not("fuente", "is", null);
+    const { data, error } = await (util ? consulta.or(SOLO_UTILES) : consulta)
+      .order("id")
+      .range(filas.length, filas.length + 999);
+    if (error) throw error;
+    if (data.length === 0) return filas;
+    for (const r of data) {
+      filas.push([r.fuente, r.tipo, r.categoria, r.cluster_id ?? -r.id]);
+    }
+  }
+}
+
 // Leer toda la tabla en cada visita sería lento. Se guarda con la última noticia
 // como clave, así que se vuelve a leer en cuanto entra otra.
 const readCatalogo = unstable_cache(
-  async (_ultima: number): Promise<Fila[]> => {
-    const filas: Fila[] = [];
-    // Supabase recorta cada respuesta (1000 filas por defecto) sin avisar:
-    // pedimos páginas hasta que llegue una vacía.
-    for (;;) {
-      const { data, error } = await supabase
-        .from("resumenes")
-        .select("id, fuente, tipo, categoria, cluster_id")
-        .not("fuente", "is", null)
-        .order("id")
-        .range(filas.length, filas.length + 999);
-      if (error) throw error;
-      if (data.length === 0) return filas;
-      for (const r of data) {
-        filas.push([r.fuente, r.tipo, r.categoria, r.cluster_id ?? -r.id]);
-      }
-    }
-  },
+  async (_ultima: number) => leerFilas(),
   ["catalogo"],
   { revalidate: 24 * 3600 }
 );
 
-/** Todas las noticias, resumidas para contarlas en los filtros, y cuándo entró
- *  la última. Si no se pueden leer, la web sigue sin esos datos. */
-export async function fetchCatalogo(): Promise<{
+/** Las noticias que cuentan los filtros, todas o solo las útiles, y cuándo entró la
+ *  última. Si no se pueden leer, la web sigue sin esos datos. */
+export async function fetchCatalogo(util: boolean): Promise<{
   filas: Fila[];
   actualizado: string | null;
 }> {
@@ -314,7 +346,9 @@ export async function fetchCatalogo(): Promise<{
       .maybeSingle();
     if (error) throw error;
     if (!data) return { filas: [], actualizado: null };
-    return { filas: await readCatalogo(data.id), actualizado: data.created_at };
+    // Las útiles son pocas y no se guardan: se juzgan minutos después de entrar.
+    const filas = util ? await leerFilas(true) : await readCatalogo(data.id);
+    return { filas, actualizado: data.created_at };
   } catch (err) {
     console.error("No se pudo leer el catálogo:", err);
     return { filas: [], actualizado: null };

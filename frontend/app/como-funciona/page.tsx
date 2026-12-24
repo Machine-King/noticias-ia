@@ -78,8 +78,13 @@ export default async function ComoFuncionaPage() {
         <p>
           La portada abre con hasta cinco historias de los dos últimos días que
           pueden servir a quien trabaja con IA. Primero va la que más medios
-          cuentan, si no viene de días atrás; después, las más recientes. Las de
-          opinión no suben.
+          cuentan, si no viene de días atrás; después, las más recientes.
+        </p>
+        <p>
+          Las demás útiles llevan la marca “Útil” en la lista, y el filtro “Lo útil”
+          las enseña todas juntas. Solo se marcan las más claras, así que una
+          historia sin marca también puede servirte. No se marcan las de opinión ni
+          las anteriores a mediados de diciembre de 2026.
         </p>
         <p>
           Las eligen dos modelos de IA abiertos a partir de 100 noticias que quien

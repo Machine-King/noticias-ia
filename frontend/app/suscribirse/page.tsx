@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { Highlight } from "@/components/Highlight";
 import { SourceCount } from "@/components/SourceCount";
 import { SubscribeForm } from "@/components/SubscribeForm";
 import { formatWeekday, nextDigest } from "@/lib/format";
@@ -63,7 +64,7 @@ export default async function SuscribirsePage({
               <li key={item.id}>
                 <a href={`/noticia/${item.id}`} className="group block py-3">
                   <span className="line-clamp-2 font-medium leading-snug text-fg underline-offset-2 group-hover:underline">
-                    {item.titulo}
+                    <Highlight text={item.titulo} />
                   </span>
                   <span className="mt-1.5 block text-sm text-muted-fg">
                     {fuentes > 1 && <SourceCount total={fuentes} />}

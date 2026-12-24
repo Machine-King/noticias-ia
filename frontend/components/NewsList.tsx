@@ -15,6 +15,8 @@ export type Destacada = {
 };
 
 export type Noticia = Destacada & {
+  /** Lleva la marca «Útil». */
+  util?: boolean;
   /** Su puesto en la lista completa, desde 0. */
   puesto: number;
 };
@@ -106,6 +108,7 @@ export function NewsList({
                 key={noticia.item.id}
                 item={noticia.item}
                 otras={noticia.otras}
+                util={noticia.util}
                 heading={rotulo ? "h3" : "h2"}
                 pattern={pattern}
                 marca={

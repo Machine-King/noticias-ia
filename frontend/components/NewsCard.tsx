@@ -21,6 +21,7 @@ const enumeracion = new Intl.ListFormat("es");
 export function NewsCard({
   item,
   otras = [],
+  util,
   heading: Heading = "h3",
   pattern,
   marca,
@@ -29,6 +30,8 @@ export function NewsCard({
   item: Resumen;
   /** Cómo la cuentan los demás medios. */
   otras?: Cobertura[];
+  /** Lleva la marca «Útil». */
+  util?: boolean;
   heading?: "h2" | "h3";
   /** Lo buscado, para marcarlo. */
   pattern: RegExp | null;
@@ -61,6 +64,7 @@ export function NewsCard({
       <StoryMeta
         item={item}
         read={read}
+        util={util}
         className="col-span-2 mb-1.5 lg:col-span-1 lg:row-span-2 lg:mb-0 lg:pt-1"
       />
 

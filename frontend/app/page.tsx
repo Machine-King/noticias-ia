@@ -30,6 +30,7 @@ import {
   fetchCatalogo,
   fetchCoberturas,
   fetchEntradas,
+  fetchMarcadas,
   fetchResumenes,
   fetchUtiles,
 } from "@/lib/queries";
@@ -52,6 +53,7 @@ function leer(searchParams: SearchParams): { filtros: Filtros; page: number } {
       tipo: tipo === "video" || tipo === "noticia" ? tipo : undefined,
       fuente: uno("fuente") || undefined,
       categoria: CATEGORIAS.find((c) => c === categoria),
+      util: uno("util") === "1" ? "1" : undefined,
       q: uno("q") || undefined,
     },
     page: Math.max(1, parseInt(uno("page") ?? "1", 10) || 1),
@@ -59,10 +61,11 @@ function leer(searchParams: SearchParams): { filtros: Filtros; page: number } {
 }
 
 /** Los filtros puestos, con su nombre para quien lee. */
-function describir({ tipo, fuente, categoria, q }: Filtros) {
+function describir({ tipo, fuente, categoria, util, q }: Filtros) {
   const nombres: [keyof Filtros, string | undefined][] = [
     ["q", q && `“${q}”`],
     ["tipo", tipo && TIPO_LABEL[tipo]],
+    ["util", util && "Lo útil"],
     ["categoria", categoria && CATEGORIA_LABEL[categoria]],
     ["fuente", fuente && nombreFuente(fuente)],
   ];
@@ -103,7 +106,7 @@ export default async function HomePage({
       console.error("No se pudo leer la lista:", err);
       return null;
     }),
-    fetchCatalogo(),
+    fetchCatalogo(Boolean(filtros.util)),
     q ? null : fetchEntradas(filtros),
     enPortada ? fetchUtiles() : [],
   ]);
@@ -115,20 +118,26 @@ export default async function HomePage({
   }
 
   let rows = lista?.rows ?? [];
-  // Si nada contiene lo buscado, se enseña lo más parecido por tema.
+  // Si nada contiene lo buscado, se enseña lo más parecido por tema. Entre lo útil
+  // no: es tan poco que lo parecido hablaría de otra cosa.
   let parecidas = false;
-  if (lista && q && rows.length === 0) {
+  if (lista && q && rows.length === 0 && !filtros.util) {
     rows = collapseClusters(await searchSemanticServer(q, POR_PAGINA, filtros));
     parecidas = rows.length > 0;
   }
 
-  const coberturas = await fetchCoberturas([...utiles, ...rows]);
+  const [coberturas, marcadas] = await Promise.all([
+    fetchCoberturas([...utiles, ...rows]),
+    // Con el filtro lo son todas: la marca no diría nada.
+    filtros.util ? undefined : fetchMarcadas(rows),
+  ]);
   const conCobertura = (item: Resumen): Destacada => ({
     item,
     otras: coberturas.get(item.id),
   });
   const noticias: Noticia[] = rows.map((item, i) => ({
     ...conCobertura(item),
+    util: marcadas?.has(item.id),
     puesto: (page - 1) * POR_PAGINA + i,
   }));
   const candidatas = utiles.map(conCobertura);
@@ -152,10 +161,14 @@ export default async function HomePage({
         </h1>
         {page === 1 && (
           <p className="text-pretty text-sm text-muted-fg">
-            Resúmenes automáticos de noticias y videos de las principales
-            fuentes, agrupados por historia.{" "}
-            <a href="/como-funciona" className="link text-fg-soft">
-              Cómo funciona
+            {filtros.util
+              ? "Las historias que más pueden servir a quien trabaja con IA, desde mediados de diciembre de 2026."
+              : "Resúmenes automáticos de noticias y videos de las principales fuentes, agrupados por historia."}{" "}
+            <a
+              href={`/como-funciona${filtros.util ? "#utiles" : ""}`}
+              className="link text-fg-soft"
+            >
+              {filtros.util ? "Cómo se eligen" : "Cómo funciona"}
             </a>
           </p>
         )}

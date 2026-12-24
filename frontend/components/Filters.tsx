@@ -45,7 +45,6 @@ export function Filters({ opciones, active, estado, children }: Props) {
   const [tarda, setTarda] = useState(false);
   const campo = useRef<HTMLInputElement>(null);
   const linea = useRef<HTMLParagraphElement>(null);
-  const fila = useRef<HTMLDivElement>(null);
   const enviada = useRef(active.q ?? "");
   const enfocar = useRef(false);
 
@@ -60,16 +59,6 @@ export function Filters({ opciones, active, estado, children }: Props) {
     enviada.current = q;
     if (campo.current) campo.current.value = q;
   }, [active.q, isPending]);
-
-  // En el móvil la fila de filtros se desliza: el desplegable elegido no puede
-  // quedar fuera de la vista. No vale scrollIntoView, que movería también la página.
-  useEffect(() => {
-    const caja = fila.current;
-    const elegido = [...(caja?.querySelectorAll("select") ?? [])].filter((s) => s.value).pop();
-    if (!caja || !elegido) return;
-    const sobra = elegido.getBoundingClientRect().right + 16 - caja.getBoundingClientRect().right;
-    if (sobra > 0) caja.scrollLeft += sobra;
-  }, [active.categoria, active.fuente]);
 
   // Si nada coincide, la búsqueda por tema puede tardar varios segundos.
   useEffect(() => {
@@ -180,53 +169,64 @@ export function Filters({ opciones, active, estado, children }: Props) {
           </button>
         </form>
 
-        {/* En el móvil, una sola fila que se desliza, difuminada por donde sigue. El
-            margen de arriba y abajo deja sitio al anillo de foco, que si no se cortaría. */}
-        <div
-          ref={fila}
-          className="-mx-4 -my-1 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,#000_calc(100%-1.5rem),transparent)] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden"
-        >
-          <div role="group" aria-label="Tipo" className="flex shrink-0 -space-x-px">
-            {TIPOS.map(({ value, label }) => (
-              <button
-                key={label}
-                aria-pressed={visto.tipo === value}
-                onClick={() => cambiar({ tipo: value })}
-                className={`${CONTROL} relative px-4 text-sm font-medium first:rounded-l-lg last:rounded-r-lg focus-visible:z-[2] lg:px-3.5 ${
-                  visto.tipo === value ? ELEGIDO : LIBRE
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+        {/* En el móvil, dos filas: los botones y, debajo, los desplegables a medias.
+            Desde sm van todos seguidos y saltan de línea si no caben. */}
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <div className="flex gap-2">
+            <div role="group" aria-label="Tipo" className="flex shrink-0 -space-x-px">
+              {TIPOS.map(({ value, label }) => (
+                <button
+                  key={label}
+                  aria-pressed={visto.tipo === value}
+                  onClick={() => cambiar({ tipo: value })}
+                  className={`${CONTROL} relative px-3.5 text-sm font-medium max-[359px]:px-3 first:rounded-l-lg last:rounded-r-lg focus-visible:z-[2] ${
+                    visto.tipo === value ? ELEGIDO : LIBRE
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              aria-pressed={Boolean(visto.util)}
+              onClick={() => cambiar({ util: visto.util ? undefined : "1" })}
+              className={`${CONTROL} shrink-0 rounded-lg px-3.5 text-sm font-medium max-[359px]:px-3 ${
+                visto.util ? ELEGIDO : LIBRE
+              }`}
+            >
+              Lo útil
+            </button>
           </div>
 
-          <Select
-            label="Categoría"
-            todas="Categoría: todas"
-            value={visto.categoria}
-            onChange={(v) => cambiar({ categoria: v as Categoria })}
-          >
-            <Options opciones={opciones.categorias} />
-          </Select>
+          <div className="grid grid-cols-2 gap-2 sm:contents">
+            <Select
+              label="Categoría"
+              todas="Categoría: todas"
+              value={visto.categoria}
+              onChange={(v) => cambiar({ categoria: v as Categoria })}
+            >
+              <Options opciones={opciones.categorias} />
+            </Select>
 
-          <Select
-            label="Fuente"
-            todas="Fuente: todas"
-            value={visto.fuente}
-            onChange={(fuente) => cambiar({ fuente })}
-          >
-            {opciones.medios.length > 0 && (
-              <optgroup label="Medios">
-                <Options opciones={opciones.medios} />
-              </optgroup>
-            )}
-            {opciones.canales.length > 0 && (
-              <optgroup label="Canales de YouTube">
-                <Options opciones={opciones.canales} />
-              </optgroup>
-            )}
-          </Select>
+            <Select
+              label="Fuente"
+              todas="Fuente: todas"
+              value={visto.fuente}
+              onChange={(fuente) => cambiar({ fuente })}
+            >
+              {opciones.medios.length > 0 && (
+                <optgroup label="Medios">
+                  <Options opciones={opciones.medios} />
+                </optgroup>
+              )}
+              {opciones.canales.length > 0 && (
+                <optgroup label="Canales de YouTube">
+                  <Options opciones={opciones.canales} />
+                </optgroup>
+              )}
+            </Select>
+          </div>
         </div>
       </div>
 
@@ -292,15 +292,16 @@ function Select({
   }
 
   // -webkit-touch-callout solo existe en iPhone y iPad: con letra de menos de
-  // 16 px, el iPhone amplía la página al tocar el desplegable.
+  // 16 px, el iPhone amplía la página al tocar el desplegable. Al ser
+  // mayor la letra, los márgenes son menores para que quepa «Categoría: todas».
   return (
-    <div className="relative w-44 shrink-0 sm:w-48">
+    <div className="relative min-w-0 sm:w-44 sm:shrink-0 lg:w-40 xl:w-48">
       <select
         aria-label={label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={handleKeyDown}
-        className={`${CONTROL} w-full appearance-none truncate rounded-lg pl-3 pr-9 text-sm max-sm:supports-[-webkit-touch-callout:none]:text-base ${
+        className={`${CONTROL} w-full appearance-none truncate rounded-lg pl-3 pr-9 text-sm max-sm:supports-[-webkit-touch-callout:none]:pl-2.5 max-sm:supports-[-webkit-touch-callout:none]:pr-8 max-sm:supports-[-webkit-touch-callout:none]:text-base ${
           value ? `${ELEGIDO} font-medium` : LIBRE
         }`}
       >

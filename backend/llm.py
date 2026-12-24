@@ -100,7 +100,7 @@ class RateLimitExceeded(Exception):
 class LLMResult(TypedDict):
     fallo: bool  # sin respuesta válida: el resto de campos no es un veredicto
     relevante: bool
-    titulo: str  # traducido al español; vacío si el original ya lo está
+    titulo: str  # el que escribe el modelo; vacío si vale el original
     resumen: str
     categoria: str
     quality: str
@@ -167,6 +167,22 @@ Responde SIEMPRE con un único objeto JSON con exactamente estas claves: relevan
 # los artículos en español se sigan pidiendo con el prompt de siempre.
 SPANISH_TITLE = """Devuelve solo el JSON, con una clave más: "titulo", el titular en español. Escríbelo como lo haría un periodista español: natural, sin gerundios ni calcos del inglés, en 16 palabras como mucho y con mayúscula solo al principio y en los nombres propios. Sé fiel al original y deja como están los nombres de productos, empresas y personas. Si el título original no deja claro de qué trata (por ejemplo, "Introducing X"), di quién lo hace y qué es, según el texto."""
 
+# Cierre para los videos, en cualquier idioma. El título de YouTube suele ser
+# un gancho o publicidad («Te dejo la guía en los comentarios»), y la lista lo
+# enseñaba como si fuera la noticia.
+VIDEO_TITLE = """El texto es una transcripción automática y trae nombres mal escritos. Por eso el JSON empieza por una clave más, "nombres": los nombres propios del título, copiados letra a letra. Si uno del texto se parece a uno de esos ("Cloud Code" y "Claude Code"), escribe siempre el del título, también en el resumen. Los de personas conocidas, escríbelos bien (Dario Amodei, no "Darío Modei").
+
+Y acaba con otra, "titulo": un titular en español para una lista de noticias, sacado de tu resumen. El título del canal suele ser un gancho, publicidad o una descripción: no lo copies ni menciones sus guías, enlaces u ofertas. Cuenta un solo hecho, el principal, con una oración simple: quién (la empresa, el producto o la persona) y qué. Aclara en pocas palabras lo que no todo el mundo conozca ("Cursor, un editor de código"), pero no añadas causas, consecuencias ni una segunda idea. Si es la opinión de alguien, di de quién y qué defiende, sin hablar de "el vídeo", "el canal" ni "el autor". No digas más que el texto: dar un dato falso no es mentir, ni una previsión es un hecho. Escríbelo como un periodista español: natural, sin gerundios, emojis, etiquetas, exclamaciones ni punto final, y de 8 a 16 palabras. Respeta las mayúsculas de los nombres propios y las siglas (Brad Smith, Nvidia, IA).
+
+Devuelve solo el JSON."""
+
+# Títulos de YouTube que solo anuncian algo del canal. No se le enseñan al
+# modelo, porque los de reserva a veces los copiaban.
+AD_TITLE = re.compile(r"\bte dejo\b|\ben los comentarios\b", re.IGNORECASE)
+
+# Cierre para lo que ya trae un titular en español.
+ONLY_JSON = "Devuelve solo el JSON."
+
 
 def process(
     titulo: str,
@@ -174,6 +190,7 @@ def process(
     texto: str,
     lang: str | None = None,
     published_at: str | None = None,
+    es_video: bool = False,
 ) -> LLMResult:
     """Procesa un item con un único call a Groq.
 
@@ -187,7 +204,14 @@ def process(
     propaga `RateLimitExceeded` para que el caller aborte el run.
     """
     fecha = published_at[:7] if published_at else "desconocida"
-    traducir = lang not in (None, "es")
+    if es_video:
+        cierre = VIDEO_TITLE
+        if AD_TITLE.search(titulo):
+            titulo = "(sin título)"
+    elif lang not in (None, "es"):
+        cierre = SPANISH_TITLE
+    else:
+        cierre = ONLY_JSON
     user_prompt = f"""Título: {titulo}
 Fuente: {fuente}
 Fecha de publicación: {fecha}
@@ -197,7 +221,7 @@ Idioma original detectado: {lang or "desconocido"}
 {texto[:MAX_INPUT_CHARS]}
 --- FIN DEL TEXTO ---
 
-{SPANISH_TITLE if traducir else "Devuelve solo el JSON."}"""
+{cierre}"""
 
     model = os.environ.get("GROQ_MODEL", DEFAULT_MODEL)
 
@@ -216,7 +240,7 @@ Idioma original detectado: {lang or "desconocido"}
         log.exception("Error en LLM call (tras reintentos)")
         return _failed_result()
 
-    if not traducir:
+    if cierre == ONLY_JSON:
         data.pop("titulo", None)  # sin pedirlo, manda el título del medio
     return _validate(data)
 
@@ -355,7 +379,8 @@ def _validate(data: dict) -> LLMResult:
     # Solo un false explícito descarta. Si el modelo omite el campo,
     # preferimos publicar de más a quedarnos sin contenido en silencio.
     relevante = str(data.get("relevante", True)).strip().lower() not in ("false", "no")
-    titulo = str(data.get("titulo") or "").strip()
+    # Un titular no lleva punto final, y a veces lo pone. El de «EE. UU.» sí va.
+    titulo = re.sub(r"(?<=[a-záéíóúñ\d»)])\.$", "", str(data.get("titulo") or "").strip())
     resumen = (data.get("resumen") or "").strip()
     categoria = data.get("categoria") or ""
     if categoria not in CATEGORIAS:

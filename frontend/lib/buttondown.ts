@@ -2,7 +2,7 @@
  *  los correos y se ocupa de la confirmación y de la baja. Si falla, `code` dice
  *  por qué: https://docs.buttondown.com/api-error-codes */
 export async function buttondown(
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "DELETE",
   path: string,
   body?: object,
   headers?: Record<string, string>

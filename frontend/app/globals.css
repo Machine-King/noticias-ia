@@ -101,8 +101,8 @@ a {
   }
 }
 
-/* El amarillo es un rotulador: marca lo buscado, lo seleccionado y las
-   historias que cuentan varios medios. */
+/* El amarillo es un rotulador: marca lo buscado, lo seleccionado, las historias
+   que cuentan varios medios y las más útiles. */
 ::selection,
 mark {
   background: rgb(var(--primary-soft));
