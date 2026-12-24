@@ -40,6 +40,21 @@ export type Resumen = {
   created_at: string;
 };
 
+/** Días que una noticia sale con foto. La web tiene miles de historias y Vercel
+ *  reduce gratis 5.000 fotos al mes: un buscador que recorriera las antiguas
+ *  dejaría sin foto a las nuevas. Son menos días de los que dura cada copia
+ *  (next.config.mjs), para no gastar dos en la misma. */
+const DIAS_CON_FOTO = 30;
+
+export function fotoDe({
+  imagen_url,
+  published_at,
+  created_at,
+}: Resumen): string | null {
+  const desde = Date.now() - DIAS_CON_FOTO * 24 * 3600 * 1000;
+  return Date.parse(published_at ?? created_at) >= desde ? imagen_url : null;
+}
+
 /** Lo que se enseña de otro texto sobre la misma historia. */
 export type Cobertura = {
   id: number;

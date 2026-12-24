@@ -63,6 +63,13 @@ export default function PrivacidadPage() {
           navegador, y no salen de él.
         </p>
         <p>
+          Las fotos son del medio que da la noticia o, en los videos, de YouTube.
+          Vercel las descarga y las ves desde esta web, sin que ellos lo sepan.
+          Cuando Vercel no puede, tu navegador se las pide a ellos, que reciben lo
+          mismo que si entraras en su web, como tu dirección IP, pero no saben que
+          vienes de esta.
+        </p>
+        <p>
           Los videos son de YouTube. Su reproductor no se carga hasta que lo
           pulsas y, a partir de ahí, puede guardar datos en tu navegador según la{" "}
           <Enlace href="https://policies.google.com/privacy?hl=es">

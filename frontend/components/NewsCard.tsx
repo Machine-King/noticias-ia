@@ -6,7 +6,12 @@ import { AlertIcon } from "@/components/icons";
 import { SourceCount } from "@/components/SourceCount";
 import { StoryMeta } from "@/components/StoryMeta";
 import { fragmento } from "@/lib/busqueda";
-import { nombreFuente, type Cobertura, type Resumen } from "@/lib/noticias";
+import {
+  fotoDe,
+  nombreFuente,
+  type Cobertura,
+  type Resumen,
+} from "@/lib/noticias";
 import { useIsRead } from "@/lib/useIsRead";
 
 const enumeracion = new Intl.ListFormat("es");
@@ -32,6 +37,7 @@ export function NewsCard({
   priority?: boolean;
 }) {
   const read = useIsRead(item.id);
+  const foto = fotoDe(item);
 
   // Hasta tres medios con su nombre; si hay más, «Xataka, ABC y 2 más».
   const nombres = otras.map((o) => nombreFuente(o.fuente));
@@ -77,10 +83,10 @@ export function NewsCard({
         </a>
       </Heading>
 
-      {item.imagen_url && (
+      {foto && (
         <CoverImage
-          src={item.imagen_url}
-          sizes="128px"
+          src={foto}
+          ancho={256}
           priority={priority}
           className={`pointer-events-none h-16 w-24 rounded-lg sm:row-span-2 lg:h-[4.5rem] lg:w-32 ${
             read ? "opacity-60" : ""

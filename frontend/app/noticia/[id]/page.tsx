@@ -15,6 +15,7 @@ import { formatFullDate, formatRelativeDate } from "@/lib/format";
 import {
   autorVisible,
   CATEGORIA_LABEL,
+  fotoDe,
   listHref,
   nombreFuente,
 } from "@/lib/noticias";
@@ -80,6 +81,7 @@ export default async function NoticiaDetalle({ params }: Props) {
   const autor = autorVisible(item);
   const original = item.url_canonica ?? item.id_url;
   const formato = isVideo ? "video" : "artículo";
+  const foto = fotoDe(item);
 
   return (
     <article className="mx-auto max-w-2xl">
@@ -163,14 +165,14 @@ export default async function NoticiaDetalle({ params }: Props) {
           <VideoPlayer
             youtubeId={video}
             titulo={item.titulo}
-            imagen={item.imagen_url}
+            imagen={foto}
           />
         </div>
       ) : (
-        item.imagen_url && (
+        foto && (
           <CoverImage
-            src={item.imagen_url}
-            sizes="(max-width: 704px) 100vw, 672px"
+            src={foto}
+            ancho={640}
             className="mt-8 aspect-video rounded-xl"
           />
         )

@@ -228,6 +228,7 @@ npm run dev     # http://localhost:3000
 - **Categorización automática**: producto, investigación, regulación, negocios, tutorial, opinión.
 - **Agrupación por historia**: cuando varios medios cuentan la misma noticia, la home muestra solo la más reciente, con el nombre de los demás, y el detalle enlaza a cada uno. Al final de cada ejecución se comparan los textos de la última semana por tema (embeddings) y por las palabras que comparten (`dedup.py`). En dos semanas agrupadas a mano, junta 150 de las 166 parejas que cuentan lo mismo y se equivoca en 8.
 - **Portada**: abre con hasta cinco historias útiles de las últimas 48 h, una por tema y sin opinión. La primera es la que más medios han contado, si no viene de días atrás. Si no hay ninguna útil, abre la más contada de todas.
+- **Fotos**: las reduce Vercel, gratis hasta 5.000 copias al mes. Para no pasarse, cada foto se pide como mucho en dos tamaños, la copia dura 31 días y las noticias de más de 30 días salen sin foto. Si aun así se acaban, el navegador pide la original al medio (`CoverImage.tsx`).
 - **Búsqueda híbrida**: primero, los textos con todas las palabras, en cualquier orden y sin mirar tildes; si no hay ninguno, los más parecidos por tema vía pgvector.
 - **Estado "ya leído"**: localStorage; en la lista, los titulares leídos salen en gris y con «Leído». A quien vuelve en menos de cuatro días le dice cuántas historias son nuevas desde su última visita, con un enlace a la línea donde acaban.
 - **Atajos de teclado**: `/` busca y `j`/`k` pasan de noticia. Se apagan en `/como-funciona`.

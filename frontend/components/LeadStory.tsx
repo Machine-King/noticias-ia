@@ -4,7 +4,7 @@ import { CoverImage } from "@/components/CoverImage";
 import { SourceCount } from "@/components/SourceCount";
 import { StoryMeta } from "@/components/StoryMeta";
 import { formatRelativeDate } from "@/lib/format";
-import { nombreFuente, type Cobertura, type Resumen } from "@/lib/noticias";
+import { fotoDe, nombreFuente, type Cobertura, type Resumen } from "@/lib/noticias";
 import { useIsRead } from "@/lib/useIsRead";
 
 /** La historia que abre la portada: de las útiles, la que más medios cuentan,
@@ -20,6 +20,7 @@ export function LeadStory({
   heading?: "h2" | "h3";
 }) {
   const read = useIsRead(item.id);
+  const foto = fotoDe(item);
 
   return (
     <section className="border-t border-border pt-5 sm:pb-3">
@@ -43,10 +44,10 @@ export function LeadStory({
             {item.resumen}
           </p>
         </div>
-        {item.imagen_url && (
+        {foto && (
           <CoverImage
-            src={item.imagen_url}
-            sizes="(max-width: 1024px) 100vw, 384px"
+            src={foto}
+            ancho={640}
             priority
             className="pointer-events-none aspect-[5/2] rounded-xl max-lg:mt-4 lg:aspect-video"
           />
