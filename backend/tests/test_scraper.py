@@ -58,6 +58,12 @@ class TestParsePublished:
         assert out is not None
         assert "T" in out  # ISO 8601
 
+    def test_keeps_the_utc_time(self):
+        # Los feeds dan la hora en UTC, y el PC que recoge los videos no está en UTC.
+        dt = datetime.now(tz=timezone.utc).replace(microsecond=0) - timedelta(hours=2)
+        entry = {"published_parsed": _struct_time_for(dt)}
+        assert parse_published(entry) == dt.isoformat()
+
     def test_skips_far_future(self):
         dt = datetime.now(tz=timezone.utc) + timedelta(days=30)
         entry = {"published_parsed": _struct_time_for(dt)}

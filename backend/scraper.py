@@ -14,10 +14,10 @@ import argparse
 import logging
 import re
 import sys
+from calendar import timegm
 from datetime import datetime, timedelta, timezone
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
-from time import mktime
 from typing import Iterable
 
 from bs4 import BeautifulSoup
@@ -131,7 +131,7 @@ def parse_published(entry) -> str | None:
         if not value:
             continue
         try:
-            dt = datetime.fromtimestamp(mktime(value), tz=timezone.utc)
+            dt = datetime.fromtimestamp(timegm(value), tz=timezone.utc)
         except Exception:
             continue
         if dt > now + timedelta(days=7) or dt < now - timedelta(days=365 * 10):
