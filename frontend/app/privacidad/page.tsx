@@ -38,10 +38,13 @@ export default function PrivacidadPage() {
           cada newsletter. Dejamos de escribirte y tu correo queda marcado como
           baja.
         </p>
+        {/* Buttondown guarda un mes cada petición a su API, con lo que se le manda. */}
         <p>
           Guardamos estos datos mientras sigas en la lista. Si no confirmas el
           alta o te das de baja, los borramos al cabo de un mes. Para que lo
-          hagamos antes, escríbenos. En las copias de seguridad tardan hasta dos
+          hagamos antes, escríbenos. Aun así, el servicio que guarda la lista
+          conserva el registro de tu alta, con tu correo y tu dirección IP, hasta
+          un mes después de apuntarte. En las copias de seguridad tardan hasta dos
           días más en desaparecer.
         </p>
       </Apartado>
