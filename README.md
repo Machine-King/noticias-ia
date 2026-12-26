@@ -268,9 +268,23 @@ Para añadir un canal de YouTube:
 Es para quien escribe pidiendo que se le borre ya. No lo quites en el panel de Buttondown: desaparece de la lista, pero [queda una ficha oculta](https://docs.buttondown.com/deleting-and-recovering-data) con sus datos. Para borrarlo del todo, como promete `/privacidad`, hay que usar su API. En PowerShell, con la clave de Buttondown (API → Keys):
 
 ```powershell
-$clave = Read-Host "Clave de Buttondown"
-$correo = (Read-Host "Correo que hay que borrar").Trim().ToLower()
-Invoke-RestMethod -Method Delete -Uri "https://api.buttondown.com/v1/subscribers/$([uri]::EscapeDataString($correo))" -Headers @{ Authorization = "Token $clave"; "X-API-Version" = "2026-11-10" }
+& {
+  $ErrorActionPreference = "Stop"
+  $clave = Read-Host "Clave de Buttondown"
+  $correo = (Read-Host "Correo que hay que borrar").Trim()
+  $cabeceras = @{ Authorization = "Token $clave"; "X-API-Version" = "2026-11-10" }
+  $url = "https://api.buttondown.com/v1/subscribers"
+  do {
+    $pagina = Invoke-RestMethod $url -Headers $cabeceras
+    $ficha = $pagina.results | Where-Object email_address -eq $correo
+    $url = $pagina.next
+  } while ($url -and -not $ficha)
+  if (-not $ficha) { return "Ese correo no está en la lista." }
+  Invoke-RestMethod "https://api.buttondown.com/v1/subscribers/$($ficha.id)" -Method Delete -Headers $cabeceras
+  "Borrado."
+}
 ```
 
-Si no sale ningún error, está borrado, y no se puede deshacer. Un error 404 es que ese correo no está en la lista. En sus copias de seguridad sigue hasta dos días más.
+Cuando pone «Borrado.», ya no está en la lista y no se puede deshacer. En las copias de seguridad de Buttondown sigue hasta dos días más.
+
+Buttondown también [guarda un mes cada petición](https://docs.buttondown.com/api-api-requests-retrieve) que recibe su API, con lo que se le manda. Por eso el comando busca a la persona en la lista en vez de dar su correo, que quedaría apuntado otra vez. El registro de su alta, con el correo y la IP, desaparece al mes de apuntarse.
